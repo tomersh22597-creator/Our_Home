@@ -1,0 +1,171 @@
+import { supabase } from './supabaseClient.js';
+import { state, getHomeSpace } from './state.js';
+
+/**
+ * טעינת כל נתוני האפליקציה מ-Supabase במקביל.
+ */
+export async function loadAllData() {
+  const [
+    spacesRes,
+    periodsRes,
+    expensesRes,
+    shopRes,
+    freqRes,
+    tasksRes,
+    memosRes
+  ] = await Promise.all([
+    supabase.from('spaces').select('*').order('created_at', { ascending: true }),
+    supabase.from('settlement_periods').select('*').order('settled_at', { ascending: false }),
+    supabase.from('expenses').select('*').order('expense_date', { ascending: false }),
+    supabase.from('shopping_items').select('*').order('created_at', { ascending: true }),
+    supabase.from('frequent_products').select('*').order('title', { ascending: true }),
+    supabase.from('tasks_and_bills').select('*').order('due_date', { ascending: true }),
+    supabase.from('memos_and_upgrades').select('*').order('created_at', { ascending: false })
+  ]);
+
+  if (spacesRes.error) throw spacesRes.error;
+
+  state.spaces = spacesRes.data || [];
+  state.periods = periodsRes.data || [];
+  state.expenses = expensesRes.data || [];
+  state.shoppingItems = shopRes.data || [];
+  state.frequentProducts = freqRes.data || [];
+  state.tasksAndBills = tasksRes.data || [];
+  state.memosAndUpgrades = memosRes.data || [];
+
+  if (!state.activeSpaceId || !state.spaces.some(s => s.id === state.activeSpaceId)) {
+    const home = getHomeSpace();
+    if (home) state.activeSpaceId = home.id;
+  }
+
+  await refreshAvatarUrls();
+}
+
+/**
+ * שליפת קישורים חתומים לתמונות הפולארויד מתוך Supabase Storage.
+ */
+export async function refreshAvatarUrls() {
+  for (const role of ['tomer', 'meitav']) {
+    const { data } = await supabase.storage
+      .from('avatars')
+      .createSignedUrl(`${role}.jpg`, 3600);
+    if (data?.signedUrl) {
+      state.avatars[role] = data.signedUrl;
+    }
+  }
+}
+
+export async function uploadPolaroidPhoto(role, blob) {
+  const { error } = await supabase.storage
+    .from('avatars')
+    .upload(`${role}.jpg`, blob, { contentType: 'image/jpeg', upsert: true });
+  if (error) throw error;
+  await refreshAvatarUrls();
+}
+
+/* --- פעולות CRUD לטבלאות --- */
+export async function saveExpense(payload, id = null) {
+  const q = id
+    ? supabase.from('expenses').update({ ...payload, updated_at: new Date().toISOString() }).eq('id', id)
+    : supabase.from('expenses').insert(payload);
+  const { error } = await q;
+  if (error) throw error;
+}
+
+export async function closeSettlementPeriod(spaceId, title, netTomer) {
+  const settledBy = netTomer < -0.5 ? 'tomer' : netTomer > 0.5 ? 'meitav' : 'even';
+  const { data: period, error: pErr } = await supabase
+    .from('settlement_periods')
+    .insert({ space_id: spaceId, title, net_amount_ils: Math.abs(netTomer), settled_by: settledBy })
+    .select()
+    .single();
+  if (pErr) throw pErr;
+
+  const { error: uErr } = await supabase
+    .from('expenses')
+    .update({ period_id: period.id })
+    .eq('space_id', spaceId)
+    .is('period_id', null);
+  if (uErr) throw uErr;
+}
+
+export async function createSpace(payload) {
+  const { data, error } = await supabase.from('spaces').insert(payload).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateSpace(id, payload) {
+  const { error } = await supabase.from('spaces').update(payload).eq('id', id);
+  if (error) throw error;
+}
+
+export async function addShoppingItem(title, department) {
+  const { error } = await supabase.from('shopping_items').insert({
+    title,
+    department,
+    added_by: state.user.role
+  });
+  if (error) throw error;
+}
+
+export async function toggleShoppingItem(id, isChecked) {
+  const { error } = await supabase.from('shopping_items').update({ is_checked: isChecked }).eq('id', id);
+  if (error) throw error;
+}
+
+export async function clearCheckedShoppingItems() {
+  const { error } = await supabase.from('shopping_items').delete().eq('is_checked', true);
+  if (error) throw error;
+}
+
+export async function addFrequentProduct(title, department) {
+  const { error } = await supabase.from('frequent_products').insert({ title, department });
+  if (error) throw error;
+}
+
+export async function saveTaskOrBill(payload, id = null) {
+  const q = id
+    ? supabase.from('tasks_and_bills').update(payload).eq('id', id)
+    : supabase.from('tasks_and_bills').insert(payload);
+  const { error } = await q;
+  if (error) throw error;
+}
+
+export async function createMemoOrUpgrade(payload) {
+  const { error } = await supabase.from('memos_and_upgrades').insert(payload);
+  if (error) throw error;
+}
+
+export async function dismissMemoPopup(id) {
+  const { error } = await supabase.from('memos_and_upgrades').update({ dismissed_popup: true }).eq('id', id);
+  if (error) throw error;
+}
+
+export async function deleteRow(table, id) {
+  const { error } = await supabase.from(table).delete().eq('id', id);
+  if (error) throw error;
+}
+
+/**
+ * הרשמה לעדכונים חיים (Realtime) מ-Supabase כדי ששני המכשירים יסתנכרנו אוטומטית.
+ */
+export function subscribeRealtime(onChangeCallback) {
+  const tables = [
+    'spaces',
+    'settlement_periods',
+    'expenses',
+    'shopping_items',
+    'frequent_products',
+    'tasks_and_bills',
+    'memos_and_upgrades'
+  ];
+
+  const channel = supabase.channel('household-sync');
+  tables.forEach(table => {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
+      onChangeCallback();
+    });
+  });
+  channel.subscribe();
+}

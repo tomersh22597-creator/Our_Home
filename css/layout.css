@@ -1,0 +1,149 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--bg-linen);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, p { margin: 0; }
+.editorial-title { font-family: var(--font-serif); font-weight: 800; letter-spacing: -0.01em; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 18px; }
+
+/* מסך התחברות Google */
+.auth-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: radial-gradient(circle at top, #FFFDF9 0%, var(--bg-linen) 100%);
+}
+.auth-card {
+  width: min(460px, 100%);
+  background: var(--bg-paper);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 34px 28px;
+  text-align: center;
+  box-shadow: var(--shadow-polaroid);
+}
+.auth-badge {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--theme-soft);
+  color: var(--theme-main);
+  margin-bottom: 14px;
+}
+.auth-card h1 { font-size: 34px; margin-bottom: 12px; color: var(--ink); }
+.auth-desc { color: var(--muted); font-size: 15px; margin-bottom: 24px; }
+.auth-status { font-size: 14px; font-weight: 600; color: var(--theme-main); padding: 10px; }
+.btn-login { width: 100%; justify-content: center; padding: 13px 20px; font-size: 16px; }
+.auth-error {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* כותרת עליונה וניווט */
+.top-header {
+  background: var(--theme-main);
+  color: #FAF7F2;
+  padding: 20px 0 0;
+  transition: background-color 0.25s ease;
+}
+.header-top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.eyebrow { font-size: 13px; color: rgba(250, 247, 242, 0.78); font-weight: 500; margin-bottom: 2px; }
+.header-title { font-size: 32px; line-height: 1.15; color: #FFFDF9; }
+.header-controls { display: flex; align-items: center; gap: 8px; }
+.user-badge {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.icon-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.badge-dot {
+  position: absolute;
+  top: -4px;
+  inset-inline-end: -4px;
+  min-width: 19px;
+  height: 19px;
+  border-radius: 10px;
+  background: var(--accent-amber);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  padding: 0 5px;
+}
+
+/* בורר מרחבים */
+.spaces-bar { display: flex; align-items: center; gap: 10px; margin-top: 14px; overflow-x: auto; scrollbar-width: none; }
+.spaces-label { font-size: 13px; color: rgba(250, 247, 242, 0.8); white-space: nowrap; }
+.spaces-list { display: flex; gap: 8px; }
+.space-chip {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFDF9;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.space-chip.on { background: var(--bg-paper); color: var(--theme-main); border-color: var(--bg-paper); }
+
+/* סרגל טאבים */
+.main-tabs { display: flex; gap: 4px; margin-top: 14px; overflow-x: auto; scrollbar-width: none; }
+.main-tabs button {
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: rgba(250, 247, 242, 0.78);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 12px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.main-tabs button.on { color: #FFFDF9; border-bottom-color: var(--accent-amber); font-weight: 700; }
+
+.main-content { padding: 22px 0 72px; }
+.cols-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+
+@media (max-width: 780px) {
+  .cols-2 { grid-template-columns: 1fr; }
+  .header-title { font-size: 26px; }
+}

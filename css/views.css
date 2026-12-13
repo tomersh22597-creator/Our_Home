@@ -1,0 +1,169 @@
+/* כותרות מקטעים וכרטיס מאזן ראשי */
+.hero-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.hero-card h2 { font-family: var(--font-serif); font-size: 25px; margin: 2px 0 4px; }
+.hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.section-head h2 { font-family: var(--font-serif); font-size: 26px; }
+
+/* 4 כרטיסי מדדים בסקירה */
+.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.stat-box {
+  background: var(--bg-paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.stat-box span, .stat-box small { font-size: 13px; color: var(--muted); }
+.stat-box strong { font-size: 22px; font-weight: 800; }
+
+/* שורות רשימה (הוצאות, משימות, קניות) */
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.list-row:first-child { border-top: 0; }
+.row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row-main strong { font-weight: 700; overflow-wrap: anywhere; }
+.row-main small { font-size: 13px; color: var(--muted); }
+.row-end { text-align: end; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.row-end b { font-size: 16px; }
+
+.mini-links { display: flex; gap: 10px; }
+.mini-links button {
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--theme-main);
+  cursor: pointer;
+}
+.mini-links button.del { color: var(--warn); }
+
+/* התראות בסקירה */
+.alert-row {
+  width: 100%;
+  display: block;
+  text-align: start;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 14px;
+  margin-top: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-inline-start: 5px solid var(--theme-main);
+  background: var(--bg-linen);
+  color: var(--ink);
+  cursor: pointer;
+}
+.alert-row.warn { border-inline-start-color: var(--warn); background: var(--warn-soft); }
+.alert-row.today { border-inline-start-color: var(--accent-amber); }
+
+/* גרף עמודות קטגוריות */
+.cat-bar { display: grid; grid-template-columns: 88px 1fr auto; gap: 10px; align-items: center; margin: 11px 0; font-size: 14px; }
+.cat-track { height: 10px; background: var(--bg-soft); border-radius: 999px; overflow: hidden; }
+.cat-track i { display: block; height: 100%; background: var(--theme-main); border-radius: 999px; }
+
+/* קניות וסימון וי */
+.shop-form { display: grid; grid-template-columns: 1fr 150px auto; gap: 10px; margin-bottom: 14px; }
+.quick-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-pill {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-paper);
+}
+.chip-pill button { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border: 0; background: none; cursor: pointer; }
+.chip-pill button.x { padding-inline-start: 2px; color: var(--muted); }
+.chip-pill.add-new { border-style: dashed; }
+.chip-pill.add-new button { color: var(--theme-main); }
+
+.check-circle {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #9FA8A2;
+  background: #fff;
+  cursor: pointer;
+  flex: none;
+}
+.check-circle[aria-pressed="true"] {
+  background: var(--theme-main);
+  border-color: var(--theme-main);
+  box-shadow: inset 0 0 0 4px #fff;
+}
+.done-item strong { text-decoration: line-through; color: var(--muted); }
+.dept-group { margin-top: 16px; }
+.dept-group:first-child { margin-top: 0; }
+.dept-group h4 { font-size: 13px; color: var(--theme-main); font-weight: 800; margin-bottom: 4px; }
+
+/* סינון משימות */
+.seg-filter { display: inline-flex; background: var(--bg-linen); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.seg-filter button {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  color: var(--muted);
+}
+.seg-filter button.on { background: var(--theme-main); color: #fff; }
+
+/* פתקי ממו והפתעות */
+.sticky-note {
+  background: var(--note-yellow);
+  border: 1px solid rgba(35, 31, 32, 0.12);
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: 0 6px 16px rgba(35, 31, 32, 0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sticky-note.upgrade { background: var(--note-mint); }
+.sticky-note.peach { background: var(--note-peach); }
+.sticky-note h4 { font-family: var(--font-serif); font-size: 20px; }
+
+.empty-box {
+  text-align: center;
+  padding: 34px 20px;
+  border: 1.5px dashed var(--line);
+  border-radius: 18px;
+  color: var(--muted);
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 780px) {
+  .stats-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 520px) {
+  .shop-form { grid-template-columns: 1fr; }
+}

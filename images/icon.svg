@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <clipPath id="appClip">
+      <rect width="512" height="512" rx="112" />
+    </clipPath>
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D6DDD8" />
+      <stop offset="38%" stop-color="#F3D399" />
+      <stop offset="64%" stop-color="#F18743" />
+      <stop offset="76%" stop-color="#E84A27" />
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.46" cy="0.72" r="0.34">
+      <stop offset="0%" stop-color="#FF5622" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#FF5622" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <g clip-path="url(#appClip)">
+    
+    <rect width="512" height="390" fill="url(#skyGrad)" />
+    <rect width="512" height="390" fill="url(#sunGlow)" />
+
+    
+    <rect x="0" y="356" width="512" height="26" fill="#465362" />
+    <path d="M166 356 h16 l-2 -4 h-12 z" fill="#2B333D" />
+
+    
+    <polygon points="452,324 447,365 457,365" fill="#1E2024" />
+
+    
+    <path d="M0 370 H35 V358 H58 V364 H92 V355 H130 V366 H165 V354 H210 V362 H248 V356 H295 V348 H335 V365 H512 V430 H0 Z" fill="#23252A" />
+
+    
+    <path d="M342 385 L378 345 H512 V385 Z" fill="none" stroke="#9AA3AE" stroke-width="4" stroke-linejoin="round" />
+    <path d="M362 385 L378 345 L396 385 L414 345 L432 385 L450 345 L468 385 L486 345 L504 385" fill="none" stroke="#9AA3AE" stroke-width="2.5" />
+    <polygon points="315,435 315,392 342,374 445,374 512,386 512,435" fill="#D5D9DF" />
+    <polygon points="315,392 342,374 374,406 332,435 315,435" fill="#B8BEC7" />
+    <polygon points="342,374 445,374 415,412 374,406" fill="#E6E9EE" />
+    <polygon points="445,374 512,386 512,422 415,412" fill="#C4C9D2" />
+
+    
+    <path d="M0 422 Q42 396 86 414 Q132 388 184 412 Q236 392 288 416 Q342 404 396 426 Q454 414 512 430 V512 H0 Z" fill="#172119" />
+
+    
+    <rect x="4" y="4" width="504" height="504" rx="108" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="4" />
+  </g>
+</svg>
