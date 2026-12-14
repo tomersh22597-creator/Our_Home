@@ -2,9 +2,7 @@ name: Keep Supabase Alive
 
 on:
   schedule:
-    # רץ אוטומטית כל 3 ימים בשעה 09:00 UTC (11:00 שעון ישראל)
     - cron: '0 9 */3 * *'
-  # מאפשר הרצה ידנית לבדיקה מיידית מתוך לשונית Actions ב-GitHub
   workflow_dispatch:
 
 jobs:
