@@ -1,0 +1,24 @@
+name: Keep Supabase Alive
+
+on:
+  schedule:
+    # רץ אוטומטית כל 3 ימים בשעה 09:00 UTC (11:00 שעון ישראל)
+    - cron: '0 9 */3 * *'
+  # מאפשר הרצה ידנית לבדיקה מיידית מתוך לשונית Actions ב-GitHub
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST API
+        run: |
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "apikey: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}" \
+            "${{ secrets.SUPABASE_URL }}/rest/v1/spaces?select=id&limit=1")
+          echo "Supabase response status: $HTTP_STATUS"
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "Ping failed with HTTP status $HTTP_STATUS"
+            exit 1
+          fi
