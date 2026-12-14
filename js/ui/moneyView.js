@@ -8,13 +8,17 @@ export function renderMoney() {
 
   const allSpaceExpenses = state.expenses.filter(e => e.space_id === space.id);
   const openExpenses = allSpaceExpenses.filter(e => !e.period_id);
-  const netTomer = calcNetTomer(openExpenses);
+  const isArchivedTrip = !space.is_home && space.is_archived;
+
+  // בטיול סגור בארכיון מציגים את כל הוצאות הטיול בגרף וברשימה; במרחב פעיל מציגים את המחזור הפתוח
+  const displayedExpenses = isArchivedTrip ? allSpaceExpenses : openExpenses;
+  const netTomer = isArchivedTrip ? 0 : calcNetTomer(openExpenses);
   const debt = getDebtSummary(netTomer);
 
-  const totalOpen = openExpenses.reduce((s, e) => s + num(e.amount_ils), 0);
+  const totalDisplayed = displayedExpenses.reduce((s, e) => s + num(e.amount_ils), 0);
   const byCat = EXPENSE_CATEGORIES.map(cat => ({
     cat,
-    sum: openExpenses.filter(e => e.category === cat).reduce((s, e) => s + num(e.amount_ils), 0)
+    sum: displayedExpenses.filter(e => e.category === cat).reduce((s, e) => s + num(e.amount_ils), 0)
   })).filter(x => x.sum > 0).sort((a, b) => b.sum - a.sum);
   const maxCat = byCat[0]?.sum || 1;
 
@@ -23,13 +27,13 @@ export function renderMoney() {
   document.getElementById('view-money').innerHTML = `
     <div class="card hero-card">
       <div>
-        <p class="eyebrow" style="color:var(--muted)">${esc(space.icon)} ${esc(space.name)} · מאזן פתוח</p>
-        <h2>${debt ? `${personName(debt.debtor)} חייב/ת ${formatMoney(debt.amount)} ל${personName(debt.creditor)}` : 'מאוזנים על האפס (₪0)'}</h2>
-        <p class="muted">סה״כ הוצאות פתוחות במחזור: ${formatMoney(totalOpen)}</p>
+        <p class="eyebrow" style="color:var(--muted)">${esc(space.icon)} ${esc(space.name)} · ${isArchivedTrip ? 'טיול סגור בארכיון' : 'מאזן פתוח'}</p>
+        <h2>${isArchivedTrip ? 'טיול סגור · היסטוריה שמורה' : (debt ? `${personName(debt.debtor)} חייב/ת ${formatMoney(debt.amount)} ל${personName(debt.creditor)}` : 'מאוזנים על האפס (₪0)')}</h2>
+        <p class="muted">${isArchivedTrip ? 'סה״כ עלות הטיול' : 'סה״כ הוצאות פתוחות במחזור'}: ${formatMoney(totalDisplayed)}</p>
       </div>
       <div class="hero-actions">
-        <button class="btn btn-primary" data-action="add-expense">+ הוצאה חדשה</button>
-        <button class="btn btn-accent" data-action="reset-period">סגירת מחזור ואיפוס</button>
+        ${isArchivedTrip ? '' : '<button class="btn btn-primary" data-action="add-expense">+ הוצאה חדשה</button>'}
+        ${isArchivedTrip ? '' : '<button class="btn btn-accent" data-action="reset-period">סגירת מחזור ואיפוס</button>'}
         <button class="btn btn-ghost" data-action="export-csv">ייצוא CSV 📥</button>
       </div>
     </div>
@@ -49,9 +53,9 @@ export function renderMoney() {
       </div>
 
       <div class="card">
-        <h3>הוצאות פתוחות (${openExpenses.length})</h3>
-        ${openExpenses.length
-          ? openExpenses.map(e => `
+        <h3>${isArchivedTrip ? `כל הוצאות הטיול (${displayedExpenses.length})` : `הוצאות פתוחות (${displayedExpenses.length})`}</h3>
+        ${displayedExpenses.length
+          ? displayedExpenses.map(e => `
               <div class="list-row">
                 <div class="row-main">
                   <strong>${esc(e.title)}</strong>

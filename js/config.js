@@ -10,8 +10,9 @@ export const CURRENCIES = {
   ILS: '₪ שקל',
   USD: '$ דולר',
   EUR: '€ אירו',
-  THB: '฿ באט',
-  GBP: '£ לירה'
+  GBP: '£ לירה',
+  INR: '₹ רופי',
+  THB: '฿ באט'
 };
 
 export const EXPENSE_CATEGORIES = [
