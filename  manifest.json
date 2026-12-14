@@ -8,12 +8,17 @@
   "theme_color": "#2E5A44",
   "dir": "rtl",
   "lang": "he",
-  "icons": [
+"icons": [
+    {
+      "src": "./images/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "./images/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }
