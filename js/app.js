@@ -131,13 +131,10 @@ async function handleAction(action, id, dataset) {
       const exps = state.expenses.filter(e => e.space_id === space.id);
       return exportSpaceExpensesCSV(space.name, exps);
     }
-    case 'toggle-shop': {
-      const item = state.shoppingItems.find(i => i.id === id);
-      if (!item) return;
-      await api.toggleShoppingItem(id, !item.is_checked);
-      await api.loadAllData();
-      return renderApp();
-    }
+    case 'toggle-shop':
+      return api.toggleShoppingItemOptimistic(id, renderApp);
+    case 'toggle-all-shop':
+      return api.toggleAllShoppingItemsOptimistic(dataset.target === '1', renderApp);
     case 'finish-shop': {
       await api.clearCheckedShoppingItems();
       await api.loadAllData();
@@ -261,8 +258,9 @@ async function bootstrap() {
   renderApp();
   checkPendingPopups();
 
-  // חיבור לסנכרון חי בין המכשירים
+  // חיבור לסנכרון חי בין המכשירים (מוגן מפני דריסה בזמן לחיצות מהירות)
   api.subscribeRealtime(async () => {
+    if (api.pendingShopLocks?.size > 0) return;
     await api.loadAllData();
     renderApp();
   });

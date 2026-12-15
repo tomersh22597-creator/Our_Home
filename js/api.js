@@ -169,3 +169,68 @@ export function subscribeRealtime(onChangeCallback) {
   });
   channel.subscribe();
 }
+
+const getShopArray = () => state.shoppingList || state.shopping || [];
+export const pendingShopLocks = new Set();
+
+/**
+ * סימון/ביטול פריט בודד עם עדכון מסך מיידי (Optimistic UI)
+ */
+export async function toggleShoppingItemOptimistic(id, renderCallback) {
+  const item = state.shoppingItems.find(x => x.id === id);
+  if (!item) return;
+
+  const nextChecked = !item.is_checked;
+  item.is_checked = nextChecked;
+  pendingShopLocks.add(id);
+
+  if (renderCallback) renderCallback();
+
+  try {
+    const { error } = await supabase
+      .from('shopping_list')
+      .update({ is_checked: nextChecked })
+      .eq('id', id);
+    if (error) throw error;
+  } catch (err) {
+    item.is_checked = !nextChecked;
+    if (renderCallback) renderCallback();
+    throw err;
+  } finally {
+    setTimeout(() => pendingShopLocks.delete(id), 500);
+  }
+}
+
+
+
+/**
+ * בחירת כל הפריטים ברשימה (או ביטול בחירת כולם) בפעולה אחת
+ */
+export async function toggleAllShoppingItemsOptimistic(targetChecked, renderCallback) {
+  const items = state.shoppingItems;
+  if (!items.length) return;
+
+  const prevStates = new Map(items.map(x => [x.id, x.is_checked]));
+  const ids = items.map(x => x.id);
+
+  items.forEach(x => {
+    x.is_checked = targetChecked;
+    pendingShopLocks.add(x.id);
+  });
+
+  if (renderCallback) renderCallback();
+
+  try {
+    const { error } = await supabase
+      .from('shopping_list')
+      .update({ is_checked: targetChecked })
+      .in('id', ids);
+    if (error) throw error;
+  } catch (err) {
+    items.forEach(x => { x.is_checked = prevStates.get(x.id); });
+    if (renderCallback) renderCallback();
+    throw err;
+  } finally {
+    setTimeout(() => ids.forEach(id => pendingShopLocks.delete(id)), 600);
+  }
+}

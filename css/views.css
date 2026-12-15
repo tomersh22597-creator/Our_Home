@@ -167,3 +167,25 @@
 @media (max-width: 520px) {
   .shop-form { grid-template-columns: 1fr; }
 }
+
+/* שדרוג תגובתיות מגע ברשימת הקניות במובייל */
+.shop-item-row {
+  min-height: 48px;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.shop-item-row:active {
+  background-color: var(--bg-linen);
+}
+
+.shop-item-row input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  accent-color: var(--theme-main);
+}
