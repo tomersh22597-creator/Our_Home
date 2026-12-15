@@ -81,7 +81,7 @@ export function renderShop() {
                     <small>הוסיף/ה ${personName(item.added_by)}</small>
                   </div>
                 </div>
-                <button type="button" class="btn btn-ghost" data-action="delete-row" data-table="shopping_list" data-id="${item.id}" style="padding:6px 10px" aria-label="מחק פריט">✕</button>
+                <button type="button" class="btn btn-ghost" data-action="delete-row" data-table="shopping_items" data-id="${item.id}" style="padding:6px 10px" aria-label="מחק פריט">✕</button>
               </div>
             `).join('')}
           </div>

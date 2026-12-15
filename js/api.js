@@ -110,8 +110,15 @@ export async function addShoppingItem(title, department) {
 }
 
 export async function toggleShoppingItem(id, isChecked) {
-  const { error } = await supabase.from('shopping_items').update({ is_checked: isChecked }).eq('id', id);
+  const { data, error } = await supabase
+    .from('shopping_items')
+    .update({ is_checked: isChecked })
+    .eq('id', id)
+    .select('id, is_checked');
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('העדכון נחסם בהרשאות Supabase (0 שורות עודכנו בטבלת shopping_items)');
+  }
 }
 
 export async function clearCheckedShoppingItems() {
@@ -170,21 +177,18 @@ export function subscribeRealtime(onChangeCallback) {
   channel.subscribe();
 }
 
-const getShopArray = () => state.shoppingList || state.shopping || [];
 export const pendingShopLocks = new Set();
 
 /**
  * סימון/ביטול פריט בודד עם עדכון מסך מיידי (Optimistic UI)
  */
-export const pendingShopLocks = new Set();
-
 export async function toggleShoppingItemOptimistic(id, renderCallback) {
-  const item = state.shoppingItems.find(x => x.id === id);
+  const item = state.shoppingItems.find(x => String(x.id) === String(id));
   if (!item) return;
 
   const nextChecked = !item.is_checked;
   item.is_checked = nextChecked;
-  pendingShopLocks.add(id);
+  pendingShopLocks.add(String(id));
 
   if (renderCallback) renderCallback();
 
@@ -194,13 +198,11 @@ export async function toggleShoppingItemOptimistic(id, renderCallback) {
     console.error('Failed to save shopping item toggle:', err);
     item.is_checked = !nextChecked;
     if (renderCallback) renderCallback();
+    alert('שגיאה בשמירת הסימון: ' + err.message);
   } finally {
-    setTimeout(() => pendingShopLocks.delete(id), 2500);
+    setTimeout(() => pendingShopLocks.delete(String(id)), 2500);
   }
 }
-
-
-
 
 /**
  * בחירת כל הפריטים ברשימה (או ביטול בחירת כולם) בפעולה אחת
@@ -209,12 +211,12 @@ export async function toggleAllShoppingItemsOptimistic(targetChecked, renderCall
   const items = state.shoppingItems;
   if (!items.length) return;
 
-  const prevStates = new Map(items.map(x => [x.id, x.is_checked]));
+  const prevStates = new Map(items.map(x => [String(x.id), x.is_checked]));
   const ids = items.map(x => x.id);
 
   items.forEach(x => {
     x.is_checked = targetChecked;
-    pendingShopLocks.add(x.id);
+    pendingShopLocks.add(String(x.id));
   });
 
   if (renderCallback) renderCallback();
@@ -223,9 +225,10 @@ export async function toggleAllShoppingItemsOptimistic(targetChecked, renderCall
     await Promise.all(ids.map(id => toggleShoppingItem(id, targetChecked)));
   } catch (err) {
     console.error('Failed to save toggle all shopping items:', err);
-    items.forEach(x => { x.is_checked = prevStates.get(x.id); });
+    items.forEach(x => { x.is_checked = prevStates.get(String(x.id)); });
     if (renderCallback) renderCallback();
+    alert('שגיאה בשמירת הסימון: ' + err.message);
   } finally {
-    setTimeout(() => ids.forEach(id => pendingShopLocks.delete(id)), 2500);
+    setTimeout(() => ids.forEach(id => pendingShopLocks.delete(String(id))), 2500);
   }
 }
