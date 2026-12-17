@@ -20,10 +20,11 @@
 
 ## 1. חזון המערכת וארכיטקטורה כללית
 
-המערכת היא אפליקציית ווב מתקדמת (**PWA — Progressive Web App**) המותאמת למחשב ולאייפון, שנועדה לנהל במשותף את כל ההיבטים התפעוליים והכלכליים של הבית והטיולים של תומר ומיטב:
+המערכת היא אפליקציית ווב מתקדמת (**PWA — Progressive Web App**) המותאמת למחשב ולאייפון, בעיצוב נקי וקריא המבוסס על גופן **`Assistant`**, שנועדה לנהל במשותף את כל ההיבטים התפעוליים והכלכליים של הבית והטיולים של תומר ומיטב:
 
+* **התאמה אישית וצבעים מסונכרנים (`allowed_users.color`):** לכל אחד מבני הזוג פלטת צבע אישית הניתנת לבחירה מתחת לכרטיס הפולארויד. הצבע משפיע בזמן אמת על הכותרת והכפתורים הראשיים של המשתמש המחובר, וכן צובע שורות הוצאות (לפי המשלם), משימות וחשבונות (לפי האחראי) ופתקי ממו (לפי הכותב).
 * **הפרדת מרחבים כלכליים (`spaces`):** ניהול מאזן עצמאי לבית השוטף ולכל טיול (פעיל או בארכיון) ללא ערבוב הוצאות.
-* **ניהול כספים ומט״ח (`expenses` & `settlement_periods`):** תמיכה בחלוקה גמישה (50/50, אחוזים או סכום מדויק), המרת מט״ח ידנית לאחר חיוב אשראי, וסגירת מחזורי התחשבנות לארכיון היסטורי מבלי למחוק נתונים.
+* **ניהול כספים ומט״ח בסגנון Splitwise (`expenses` & `settlement_periods`):** טופס הוצאה מהיר ואינטואיטיבי עם כפתורי קיצור לבחירת משלם וחלוקה (50/50, הכל על אחד הצדדים, אחוזים או סכום מדויק) וסיכום חוב חי, לצד המרת מט״ח ידנית וסגירת מחזורי התחשבנות לארכיון.
 * **לוח קניות ממוגנט (`shopping_items` & `frequent_products`):** ניהול קניות לפי מחלקות בסופר עם סימון אופטימי מיידי במובייל (`0ms`), כפתור **"בחר הכל ✓" / "בטל בחירת הכל"**, מנגנון נעילה למניעת דריסות בזמן לחיצות מהירות, סרגל מוצרים קבועים וגשר אוטומטי להזנת הוצאה בסיום הקנייה.
 * **משימות וחשבונות חוזרים (`tasks_and_bills`):** ניהול משימות וחשבונות דו-חודשיים/חודשיים עם קידום תאריך יעד אוטומטי בעת תשלום.
 * **לוח הפתעות ופתקי ממו (`memos_and_upgrades`):** תקשורת הדדית והודעות שדרוג מערכת עם תנאי שחרור חכמים (מיידי, תאריך יעד, או ברגע שהמאזן בבית מתאפס ל-`₪0`) ומנגנון השתקה.
@@ -35,7 +36,7 @@
 flowchart LR
     subgraph Client ["דפדפן / אייפון PWA (GitHub Pages)"]
         UI["שכבת תצוגה<br/>js/ui/*.js + css/*.css"]
-        State["זיכרון מקומי<br/>js/state.js"]
+        State["זיכרון מקומי + צבעים<br/>js/state.js"]
         API["שכבת תקשורת<br/>js/api.js (Optimistic UI)"]
         Auth["אימות וחיבור<br/>js/supabaseClient.js"]
     end
@@ -46,7 +47,7 @@ flowchart LR
 
     subgraph Cloud ["ענן Supabase"]
         OAuth["Google OAuth +<br/>Trigger בדיקת מייל"]
-        DB[("PostgreSQL DB<br/>7 טבלאות + RLS")]
+        DB[("PostgreSQL DB<br/>8 טבלאות + RLS")]
         Storage[("Storage Bucket<br/>avatars (פרטי)")]
         RT["Realtime Engine<br/>WebSockets"]
     end
@@ -57,7 +58,7 @@ flowchart LR
     API -->|"SQL Queries + .select() Verification"| DB
     API <-->|"Signed URLs / Upload"| Storage
     DB -->|"שידור שינויים חיים"| RT
-    RT -->|"עדכון (נחסם בזמן pendingShopLocks)"| API
+    RT -->|"עדכון (נחסם בזמן pendingLocks)"| API
     Cron -->|"GET /rest/v1/spaces"| DB
 ```
 
@@ -71,45 +72,45 @@ flowchart LR
 
 | נתיב הקובץ | תפקיד במערכת | לוגיקה מרכזית ואופן פעולה |
 | :--- | :--- | :--- |
-| **`index.html`** | שלד האפליקציה (Entry HTML) | מכיל שני מיכלים ראשיים מתחלפים: `#auth-screen` (מסך התחברות Google) ו-`#app-shell` (מעטפת האפליקציה). עד שהאימות מול טבלת `allowed_users` לא מושלם בהצלחה, `#app-shell` נשאר עם תכונת `hidden`. מקשר גם לאייקוני PNG/SVG עבור דפדפנים ו-iOS, ומכיל את `#modal`, `#photo-file` ו-`#toast`. |
-| **`manifest.json`** | קובץ מנשר PWA | מגדיר `display: "standalone"`, כיוון `dir: "rtl"`, שפה `he`, אייקונים (`icon-512.png` ו-`icon.svg`) וצבעי נושא (`#2E5A44` ו-`#F5F1EB`), כדי שהוספה למסך הבית באייפון תפעיל את האתר כאפליקציה עצמאית ללא שורת כתובת. |
-| **`images/icon.svg`** | אייקון וקטורי לדפדפנים | גרפיקה וקטורית של נוף השקיעה, הים, גג אצטדיון בלומפילד וקו העצים עבור לשוניות הדפדפן. |
+| **`index.html`** | שלד האפליקציה (Entry HTML) | טוען את גופן `Assistant` מ-Google Fonts, מקשר לאייקוני PNG/SVG ול-`manifest.json`, ומכיל את שני המיכלים המתחלפים: `#auth-screen` ו-`#app-shell`, בנוסף ל-`#modal`, `#photo-file` ו-`#toast`. |
+| **`manifest.json`** | קובץ מנשר PWA | מגדיר `display: "standalone"`, כיוון `dir: "rtl"`, שפה `he`, אייקונים (`icon-512.png`) וצבעי נושא, כדי שהוספה למסך הבית באייפון תפעיל את האתר כאפליקציה עצמאית. |
+| **`images/icon.svg`** | אייקון וקטורי לדפדפנים | גרפיקה וקטורית של נוף השקיעה עבור לשוניות הדפדפן. |
 | **`images/apple-touch-icon.png`** | אייקון מסך הבית באייפון | קובץ PNG אטום בגודל `180x180` פיקסלים עבור `apple-touch-icon` של iOS Safari. |
 | **`images/icon-512.png`** | אייקון PWA ברזולוציה גבוהה | קובץ PNG בגודל `512x512` פיקסלים עבור מניפסט ה-PWA והתקנות מסך בית. |
-| **`.github/workflows/keep-supabase-alive.yml`** | אוטומציית מניעת השהיית שרת | קובץ GitHub Action המופעל אוטומטית כל 3 ימים (`cron: '0 9 */3 * *'`) וגם ידנית (`workflow_dispatch`). שולח בקשת `GET` מאומתת באמצעות `SUPABASE_URL` ו-`SUPABASE_PUBLISHABLE_KEY` (השמורים ב-Repository Secrets) אל `/rest/v1/spaces?select=id&limit=1`, ומוודא קבלת סטטוס `200` כדי לאפס את שעון חוסר הפעילות של Supabase. |
+| **`.github/workflows/keep-supabase-alive.yml`** | אוטומציית מניעת השהיית שרת | קובץ GitHub Action המופעל אוטומטית כל 3 ימים (`cron: '0 9 */3 * *'`) וגם ידנית (`workflow_dispatch`). שולח בקשת `GET` מאומתת באמצעות `SUPABASE_URL` ו-`SUPABASE_PUBLISHABLE_KEY` אל `/rest/v1/spaces?select=id&limit=1`. |
 | **`README.md`** | מסמך אפיון ותיעוד | מסמך זה — מרכז את כלל הלוגיקה ההנדסית, מבנה הקבצים, תרשימי ה-DB וחוקי המערכת. |
 
 ### ב. שכבת העיצוב (`css/`)
 
 | נתיב הקובץ | תפקיד במערכת | לוגיקה מרכזית ואופן פעולה |
 | :--- | :--- | :--- |
-| **`css/variables.css`** | משתני עיצוב (Design Tokens) | מגדיר את פלטת הצבעים המגזינית (`--bg-linen`, `--bg-paper`, `--theme-main`), הגופנים (`Heebo`, `Frank Ruhl Libre`, `Amatic SC`) וצבעי פתקי הממו. מכיל מחלקה `body.space-trip` שמשנה אוטומטית את צבעי הנושא מירוק-מרווה (`#2E5A44`) לטרקוטה (`#B85032`) כאשר עוברים למרחב טיול. |
-| **`css/layout.css`** | פריסת שלד וניווט | מעצב את מסך ההתחברות, הכותרת העליונה, בורר המרחבים האופקי (`.spaces-bar`), סרגל 6 הטאבים, ורשתות העמודות (`.cols-2`, `.grid-cards`) עם נקודות שבירה לרספונסיביות מלאה במובייל (`780px`). |
-| **`css/components.css`** | רכיבי UI רב-פעמיים | מעצב כרטיסי `.card`, כפתורים (`.btn-primary`, `.btn-accent`), תגיות סטטוס (`.tag`), מסגרות הפולארויד עם הוואשי-טייפ (`.polaroid`), לוח המקרר הממוגנט (`.fridge-board`), החלון המודאלי (`.dialog`), טפסי ההזנה וכלל `@media (max-width: 768px)` (`font-size: 16px !important`) למניעת זום אוטומטי ב-iOS Safari. |
-| **`css/views.css`** | עיצוב ייעודי לטאבים | מעצב רכיבים ספציפיים לכל מסך: כרטיס המאזן הראשי (`.hero-card`), 4 תיבות המדדים (`.stats-grid`), רשימת ההתראות (`.alert-row`), גרף עמודות הקטגוריות (`.cat-bar`), פתקי הממו (`.sticky-note`), ומחלקת `.shop-item-row` (`min-height: 48px`, `touch-action: manipulation`, תיבת סימון `22px`) לביטול השהיית מגע ברשימת הקניות. |
+| **`css/variables.css`** | משתני עיצוב (Design Tokens) | מגדיר פלטת פשתן חמה, גופן אחיד (`Assistant`) בכל המשתנים (`--font-sans`, `--font-serif`, `--font-hand`), ומשתני צבע אישיים (`--tomer-color/dark/soft/tint` ו-`--meitav-color/dark/soft/tint`) שמתעדכנים דינמית מ-JS. |
+| **`css/layout.css`** | פריסת שלד וניווט | מעצב את מסך ההתחברות, הכותרת העליונה (שמקבלת את `--theme-main` של המשתמש המחובר), בורר המרחבים האופקי (`.spaces-bar`), סרגל 6 הטאבים ורשתות העמודות הרספונסיביות. |
+| **`css/components.css`** | רכיבי UI רב-פעמיים | מעצב כרטיסים, כפתורים, תגיות, כרטיסי הפולארויד עם בוחר פלטת הצבעים (`.color-picker-row`, `.color-dot`), רכיבי מסך ההוצאה בסגנון Splitwise (`.sw-hero-box`, `.sw-pills`, `.sw-summary-card`), ומניעת זום אוטומטי ב-iOS (`font-size: 16px !important`). |
+| **`css/views.css`** | עיצוב ייעודי לטאבים | מעצב כרטיסי מדדים, גרף קטגוריות, שורות קניות מותאמות מגע (`.shop-item-row`), וצביעה אישית של שורות הוצאות (`.expense-row.paid-by-*`), משימות וחשבונות (`.assigned-row.assigned-*`) ופתקי ממו (`.sticky-note.by-*`). |
 
 ### ג. שכבת הליבה והנתונים (`js/`)
 
 | נתיב הקובץ | תפקיד במערכת | לוגיקה מרכזית ואופן פעולה |
 | :--- | :--- | :--- |
-| **`js/config.js`** | הגדרות וקבועים | מחזיק את `SUPABASE_CONFIG` (`url` ו-`publishableKey`), מילון המטבעות (`CURRENCIES`: `ILS`, `USD`, `EUR`, `GBP`, `INR`, `THB`), רשימת 8 קטגוריות ההוצאות (`EXPENSE_CATEGORIES`) ו-7 מחלקות הסופר (`SHOP_DEPARTMENTS`). |
-| **`js/supabaseClient.js`** | לקוח Supabase ואימות | מאתחל את חיבור ה-SDK, מנהל התחברות `signInWithGoogle()` עם חזרה מדויקת לכתובת האתר, ואימות הרשאות דרך `verifyHouseholdUser()` שבודק אם המייל של המשתמש קיים בטבלת `allowed_users` ומחזיר את תפקידו (`tomer` או `meitav`). |
-| **`js/state.js`** | ניהול מצב בזיכרון (State) | מחזיק אובייקט `state` מרכזי עם פרטי המשתמש המחובר, `activeSpaceId`, `activeTab`, `taskFilter`, וכל רשימות הנתונים שנטענו מהענן (`spaces`, `periods`, `expenses`, `shoppingItems`, `frequentProducts`, `tasksAndBills`, `memosAndUpgrades`, `avatars`). מספק פונקציות עזר כמו `getActiveSpace()` ו-`personName()`. |
-| **`js/utils.js`** | חישובים מתמטיים ועזרים | כולל את מנוע חישוב החוב (`calcNetTomer` ו-`getDebtSummary`), מחולל ההתראות החכמות (`buildReminders`), חישובי תאריכים חוזרים (`addDays`, `addMonths`), ייצוא לקובץ CSV עם קידוד `UTF-8 BOM` לתמיכה בעברית ב-Excel (`exportSpaceExpensesCSV`), ודחיסת תמונות פולארויד בצד הלקוח (`compressImageFile`). |
-| **`js/api.js`** | שכבת תקשורת מול הענן | מבצע את כל קריאות ה-SQL מול Supabase (`loadAllData` בטעינה מקבילית של 7 טבלאות), קישורים חתומים לתמונות (`refreshAvatarUrls`), פעולות CRUD, ערוץ `Realtime` (`subscribeRealtime`), ופונקציות עדכון אופטימי לקניות (`toggleShoppingItemOptimistic`, `toggleAllShoppingItemsOptimistic`) עם נעילת `pendingShopLocks` ואימות `.select('id, is_checked')` מול RLS. |
-| **`js/app.js`** | בקר ראשי (Controller) | נקודת הכניסה (`bootstrap`): מוודאת התחברות, טוענת נתונים, חושפת את הממשק, בודקת פתקים קופצים (`checkPendingPopups`), מנתבת את כלל הלחיצות (`handleAction`, כולל `toggle-shop` ו-`toggle-all-shop`), ומשהה רענוני Realtime כל עוד `api.pendingShopLocks?.size > 0`. |
+| **`js/config.js`** | הגדרות וקבועים | מחזיק את `SUPABASE_CONFIG`, מילון המטבעות (`CURRENCIES`), רשימת 8 קטגוריות ההוצאות (`EXPENSE_CATEGORIES`) ו-7 מחלקות הסופר (`SHOP_DEPARTMENTS`). |
+| **`js/supabaseClient.js`** | לקוח Supabase ואימות | מאתחל את חיבור ה-SDK, מנהל התחברות `signInWithGoogle()`, ואימות הרשאות דרך `verifyHouseholdUser()` מול `allowed_users`. |
+| **`js/state.js`** | ניהול מצב וצבעים (State) | מחזיק את `USER_COLOR_PALETTE` (8 צבעים קריאים), אובייקט `state` מרכזי (כולל `userColors`), ופונקציית `applyUserColors()` המעדכנת את משתני ה-CSS הגלובליים ואת צבע הכפתורים הראשי (`--theme-main`) לפי המשתמש המחובר. |
+| **`js/utils.js`** | חישובים מתמטיים ועזרים | כולל את מנוע חישוב החוב (`calcNetTomer`, `getDebtSummary`), מחולל ההתראות (`buildReminders`), חישובי תאריכים חוזרים, ייצוא CSV (`UTF-8 BOM`), ודחיסת תמונות פולארויד (`compressImageFile`). |
+| **`js/api.js`** | שכבת תקשורת מול הענן | טוען במקביל 8 טבלאות (כולל צבעי `allowed_users`), מנהל קישורים חתומים לתמונות, CRUD, ערוץ `Realtime` (כולל `allowed_users`), ועדכון אופטימי לקניות (`toggleShoppingItemOptimistic`, `toggleAllShoppingItemsOptimistic`) ולצבעים (`updateUserColorOptimistic`) עם נעילות `pendingShopLocks` ו-`pendingColorLocks`. |
+| **`js/app.js`** | בקר ראשי (Controller) | נקודת הכניסה (`bootstrap`): מאמתת גישה, מפעילה `applyUserColors()` בכל רינדור, מנתבת לחיצות (`handleAction`, כולל `set-user-color`, `toggle-shop`, `toggle-all-shop`), ומשהה רענוני Realtime בזמן שנעילות אופטימיות פעילות. |
 
 ### ד. שכבת התצוגות (`js/ui/`)
 
 | נתיב הקובץ | תפקיד במערכת | לוגיקה מרכזית ואופן פעולה |
 | :--- | :--- | :--- |
-| **`js/ui/modal.js`** | מנהל חלונות קופצים וטפסים | מרנדר ומנהל את כל המודאלים: טופס הוצאה והמרת מט״ח (`openExpenseModal`), סגירת מחזור ואיפוס (`openResetPeriodModal`), הקפצת הפתעות (`openSurprisePopupModal`), התראות הפעמון, הוספת מוצר קבוע, משימות/חשבונות וטיולים. |
-| **`js/ui/overviewView.js`** | טאב **סקירה** | מרנדר את שני כרטיסי הפולארויד הדינמיים של תומר ומיטב (שמשנים הבעה, אייקון וטקסט בכתב יד בהתאם למי בפלוס או במינוס), כרטיס המאזן הראשי של המרחב הפעיל, 4 מדדים מהירים, התראות דחופות ו-4 הוצאות אחרונות. |
-| **`js/ui/moneyView.js`** | טאב **כספים** | מציג את המאזן הפתוח במרחב, כפתורי פעולה (הוצאה חדשה, סגירת מחזור, ייצוא CSV), גרף התפלגות לפי קטגוריות, רשימת ההוצאות הפתוחות עם תגית `ממתין להמרה לש״ח` במידת הצורך, וארכיון המחזורים שנסגרו. בטיול בארכיון מציג את כלל הוצאות הטיול עם יתרה `₪0`. |
-| **`js/ui/shopView.js`** | טאב **קניות** | מציג את רשימת הקניות מחולקת לפי מחלקות בסופר עם שורות לחיצה מלאות (`.shop-item-row`), כפתור **"בחר הכל ✓" / "בטל בחירת הכל"** (`toggle-all-shop`), סרגל הוספה מהירה של מוצרים קבועים (`quick-add-prod`), מחיקת פריט (`data-table="shopping_items"`), וכפתור `סיימנו קנייה וניקוי` (`finish-shop`). |
-| **`js/ui/tasksView.js`** | טאב **משימות וחשבונות** | מפצל את המסך לחשבונות לתשלום (עם תגיות `באיחור`/`בקרוב` וכפתור `שילמנו · רשום הוצאה` שמקדם את תאריך החשבון הבא) ולמשימות שוטפות עם מסנן לפי אחראי (`כולם` / `תומר` / `מיטב`). |
-| **`js/ui/tripsView.js`** | טאב **טיולים** | מציג כרטיסיות לכל מרחבי הטיולים (פעילים ובארכיון), סכום ההוצאות הכולל בכל טיול, אפשרות לפתיחת טיול חדש או העברה בין פעיל לארכיון. |
-| **`js/ui/surprisesView.js`** | טאב **הפתעות ופתקים** | מציג את לוח הפתקים האישיים והשדרוגים, למי הפתק מיועד, מה תנאי השחרור שלו (`מיידי`, `תאריך`, `איפוס מאזן`) והאם הוא כבר הושתק. |
+| **`js/ui/modal.js`** | מנהל חלונות קופצים וטפסים | מנהל את כלל המודאלים, כולל `openExpenseModal` המחודש בסגנון **Splitwise**: שדה תיאור ואייקון קטגוריה, סכום גדול + מטבע, כפתורי בחירה מהירה למי שילם ולאופן החלוקה (`50/50`, `הכל על מיטב`, `הכל על תומר`, `אחוזים`, `סכום מדויק`), שורת סיכום חוב חיה, תאריך וקטגוריה. |
+| **`js/ui/overviewView.js`** | טאב **סקירה** | מרנדר את שני כרטיסי הפולארויד הצבועים עם בוחר פלטת הצבעים (`set-user-color`), כרטיס המאזן הראשי, 4 מדדים מהירים, התראות והוצאות אחרונות צבועות לפי המשלם. |
+| **`js/ui/moneyView.js`** | טאב **כספים** | מציג מאזן פתוח, גרף התפלגות, רשימת הוצאות שכל שורה בה צבועה בצבע האישי של מי ששילם (`paid-by-tomer` / `paid-by-meitav`), וארכיון מחזורים סגורים. |
+| **`js/ui/shopView.js`** | טאב **קניות** | מציג רשימת קניות לפי מחלקות עם שורות לחיצה מלאות (`.shop-item-row`), כפתור **"בחר הכל ✓" / "בטל בחירת הכל"** (`toggle-all-shop`), מוצרים קבועים, מחיקה (`shopping_items`) וסיום קנייה. |
+| **`js/ui/tasksView.js`** | טאב **משימות וחשבונות** | מציג חשבונות ומשימות שכל שורה בהם צבועה בפס צד ורקע עדין לפי האחראי (`assigned-tomer`, `assigned-meitav`, `assigned-both`) עם מסנן לפי אחראי וגשר לתשלום חשבון. |
+| **`js/ui/tripsView.js`** | טאב **טיולים** | מציג כרטיסיות לכל מרחבי הטיולים (פעילים ובארכיון) עם מעבר מהיר וארכוב. |
+| **`js/ui/surprisesView.js`** | טאב **הפתעות ופתקים** | מציג פתקי ממו הצבועים בצבע האישי של מי שכתב אותם (`by-tomer` / `by-meitav`) והודעות שדרוג מובחנות. |
 
 ---
 
@@ -121,6 +122,7 @@ erDiagram
         TEXT email PK "כתובת Gmail מורשית"
         TEXT role "תפקיד קבוע: 'tomer' | 'meitav'"
         TEXT display_name "שם תצוגה: 'תומר' | 'מיטב'"
+        TEXT color "צבע אישי (HEX) מפלטת המערכת"
     }
 
     SPACES {
@@ -212,96 +214,47 @@ erDiagram
 
 כל הטבלאות יושבות תחת סכמת `public` ב-PostgreSQL.
 
-### 1. `public.allowed_users` (רשימת מורשים ותפקידים)
-* **מטרה:** מיפוי קשיח בין כתובות האימייל של Google לבין הזהויות הלוגיות באפליקציה (`tomer` / `meitav`).
+### 1. `public.allowed_users` (רשימת מורשים, תפקידים וצבעים אישיים)
+* **מטרה:** מיפוי קשיח בין כתובות האימייל של Google לבין הזהויות הלוגיות באפליקציה (`tomer` / `meitav`) ושמירת הצבע האישי של כל אחד.
 * **עמודות וערכים:**
   * `email` (`TEXT`, `PRIMARY KEY`): כתובת המייל המורשית (`tomersh22597@gmail.com`, `meitav.97@gmail.com`).
-  * `role` (`TEXT`, `NOT NULL`, `CHECK (role IN ('tomer', 'meitav'))`): מזהה התפקיד המשמש בכל שאר הטבלאות (`paid_by`, `assigned_to`, `target_user` וכו׳).
+  * `role` (`TEXT`, `NOT NULL`, `CHECK (role IN ('tomer', 'meitav'))`): מזהה התפקיד המשמש בכל שאר הטבלאות.
   * `display_name` (`TEXT`, `NOT NULL`): השם המוצג בממשק (`תומר`, `מיטב`).
+  * `color` (`TEXT`, `NOT NULL`, `DEFAULT '#2E5A44'`): קוד צבע HEX מתוך פלטת המערכת (`USER_COLOR_PALETTE`), מסונכרן בזמן אמת דרך `supabase_realtime`.
 * **תלויות:** משמשת את פונקציית האבטחה `public.is_household_member()` ואת טריגר החסימה בהרשמה.
 
 ### 2. `public.spaces` (מרחבים כלכליים — הבית וטיולים)
 * **מטרה:** הפרדת מעגלי ההוצאות בין הבית השוטף לבין חופשות וטיולים.
-* **עמודות וערכים:**
-  * `id` (`UUID`, `PRIMARY KEY`, `DEFAULT gen_random_uuid()`): מזהה המרחב.
-  * `name` (`TEXT`, `NOT NULL`): שם המרחב (למשל: `הבית`, `ונציה`, `תאילנד`, `סקוטלנד`, `הודו`).
-  * `icon` (`TEXT`, `DEFAULT '🏠'`): אימוג׳י המוצג בכפתור המרחב ובכותרות.
-  * `is_home` (`BOOLEAN`, `DEFAULT FALSE`): מסמן את מרחב הבית הראשי (`TRUE` עבור `הבית` בלבד; לא ניתן להעביר מרחב בית לארכיון).
-  * `default_currency` (`VARCHAR(3)`, `DEFAULT 'ILS'`): מטבע ברירת המחדל שנבחר אוטומטית בעת פתיחת טופס הוצאה חדשה במרחב זה (`ILS`, `EUR`, `THB`, `GBP`, `INR`, `USD`).
-  * `is_archived` (`BOOLEAN`, `DEFAULT FALSE`): כאשר `TRUE`, הטיול מוסתר מסרגל המרחבים העליון ומופיע תחת קטגוריית `בארכיון` בטאב הטיולים.
+* **עמודות וערכים:** `id` (`UUID`, PK), `name` (`TEXT`), `icon` (`TEXT`), `is_home` (`BOOLEAN`), `default_currency` (`VARCHAR(3)`), `is_archived` (`BOOLEAN`), `created_at` (`TIMESTAMPTZ`).
 * **תלויות:** טבלת אב עבור `settlement_periods` ו-`expenses` (`ON DELETE CASCADE`).
 
 ### 3. `public.settlement_periods` (ארכיון מחזורי התחשבנות)
-* **מטרה:** שמירת היסטוריית סגירות חשבון ואיפוסי יתרה מבלי למחוק את ההוצאות ההיסטוריות.
-* **עמודות וערכים:**
-  * `id` (`UUID`, `PRIMARY KEY`): מזהה המחזור הסגור.
-  * `space_id` (`UUID`, `REFERENCES spaces(id) ON DELETE CASCADE`): המרחב שאליו שייך המחזור.
-  * `title` (`TEXT`, `NOT NULL`): שם תיאורי למחזור (למשל: `סגירת · דצמבר 2026` או `סיכום טיול סקוטלנד (סגור)`).
-  * `net_amount_ils` (`NUMERIC(10,2)`, `NOT NULL`): סכום ההתחשבנות הכולל של המחזור בש״ח.
-  * `settled_by` (`TEXT`, `CHECK (settled_by IN ('tomer', 'meitav', 'even'))`): מי העביר את הכסף לסגירת החוב, או `'even'` אם היתרה הייתה מאוזנת.
-  * `settled_at` (`TIMESTAMPTZ`, `DEFAULT now()`): חותמת הזמן של סגירת המחזור.
-* **תלויות:** מקושרת ל-`spaces` כטבלת בן, ול-`expenses` כטבלת אב.
+* **מטרה:** שמירת היסטוריית סגירות חשבון ואיפוסי יתרה מבלי למחוק הוצאות היסטוריות.
+* **עמודות וערכים:** `id` (`UUID`, PK), `space_id` (`UUID`, FK), `title` (`TEXT`), `net_amount_ils` (`NUMERIC(10,2)`), `settled_by` (`'tomer' | 'meitav' | 'even'`), `settled_at` (`TIMESTAMPTZ`).
 
 ### 4. `public.expenses` (טבלת הליבה של ההוצאות)
 * **מטרה:** תיעוד כל ההוצאות בבית ובטיולים, תוך שמירה כפולה של מטבע מקור ושווי בש״ח.
-* **עמודות וערכים:**
-  * `id` (`UUID`, `PRIMARY KEY`): מזהה ההוצאה.
-  * `space_id` (`UUID`, `REFERENCES spaces(id) ON DELETE CASCADE`): המרחב הכלכלי שבו בוצעה ההוצאה.
-  * `period_id` (`UUID`, `REFERENCES settlement_periods(id) ON DELETE SET NULL`, `NULLABLE`): **שדה מפתח לוגי** — כאשר ערכו `NULL`, ההוצאה נחשבת **פתוחה** ומשתתפת בחישוב המאזן הנוכחי. כאשר ערכו מכיל `UUID` של מחזור סגור, ההוצאה שמורה בהיסטוריה ואינה משפיעה על החוב הפתוח.
-  * `title` (`TEXT`, `NOT NULL`): תיאור ההוצאה.
-  * `category` (`TEXT`, `NOT NULL`): אחת מ-8 הקטגוריות (`סופר`, `אוכל בחוץ`, `חשבונות`, `שכירות`, `לבית`, `בילויים`, `נסיעות`, `אחר`).
-  * `paid_by` (`TEXT`, `CHECK (paid_by IN ('tomer', 'meitav'))`): מי ביצע את התשלום בפועל.
-  * `amount_original` (`NUMERIC(10,2)`, `NOT NULL`): הסכום כפי ששולם במטבע המקורי.
-  * `currency` (`VARCHAR(3)`, `DEFAULT 'ILS'`): קוד המטבע (`ILS`, `USD`, `EUR`, `GBP`, `INR`, `THB`).
-  * `fx_rate` (`NUMERIC(10,4)`, `NULLABLE`): שער ההמרה שנשמר בעת הזנת מט״ח.
-  * `amount_ils` (`NUMERIC(10,2)`, `NOT NULL`): **הסכום הקובע בש״ח** שעל פיו מחושבים המאזן, ההתפלגות והחלוקה.
-  * `fx_pending` (`BOOLEAN`, `DEFAULT FALSE`): דגל התראה — כאשר `TRUE`, ההוצאה מופיעה בהתראות הפעמון ובכרטיס ההוצאה כ-`ממתין להמרה לש״ח` עד שיעודכן סכום החיוב הסופי מהאשראי.
-  * `split_tomer_pct` (`NUMERIC(5,2)`, `DEFAULT 50.00`, `CHECK (0..100)`): אחוז ההוצאה שחל על תומר (החלק של מיטב מחושב תמיד כ-`100 - split_tomer_pct`).
-  * `expense_date` (`DATE`, `NOT NULL`): תאריך ביצוע ההוצאה.
-  * `notes` (`TEXT`, `NULLABLE`): הערות חופשיות או תיוג מקור הייבוא.
+* **עמודות וערכים:** `id`, `space_id`, `period_id` (`NULL` = פתוח במאזן), `title`, `category`, `paid_by`, `amount_original`, `currency`, `fx_rate`, `amount_ils`, `fx_pending`, `split_tomer_pct` (`0..100`), `expense_date`, `notes`, `created_at`, `updated_at`.
 
 ### 5. `public.shopping_items` ו-`public.frequent_products` (רשימת קניות ומוצרים קבועים)
-* **`shopping_items`:**
-  * `id` (`UUID`, `PRIMARY KEY`), `title` (`TEXT`), `department` (`TEXT` — `פירות וירקות`, `מוצרי חלב`, `בשר ודגים`, `מאפים`, `מזווה`, `ניקיון ופארם`, `אחר`), `is_checked` (`BOOLEAN`, `DEFAULT FALSE`), `added_by` (`'tomer' | 'meitav'`), `created_at` (`TIMESTAMPTZ`).
-* **`frequent_products`:**
-  * `id` (`UUID`, `PRIMARY KEY`), `title` (`TEXT`), `department` (`TEXT`). משמשת לאכלוס כפתורי ההוספה המהירה מעל רשימת הקניות.
+* **`shopping_items`:** `id`, `title`, `department` (7 מחלקות קבועות), `is_checked`, `added_by`, `created_at`.
+* **`frequent_products`:** `id`, `title`, `department`.
 
 ### 6. `public.tasks_and_bills` (משימות שוטפות וחשבונות חוזרים)
-* **מטרה:** איחוד ניהול המטלות והחשבונות הקבועים בטבלה אחת.
-* **עמודות וערכים:**
-  * `id` (`UUID`, `PRIMARY KEY`).
-  * `item_type` (`TEXT`, `CHECK (item_type IN ('task', 'bill'))`): מבדיל בין משימה תפעולית לבין חשבון לתשלום.
-  * `title` (`TEXT`, `NOT NULL`): שם המשימה או החשבון (למשל: `ארנונה`, `חשמל`, `ועד בית`).
-  * `assigned_to` (`TEXT`, `CHECK (assigned_to IN ('tomer', 'meitav', 'both'))`): האחראי לביצוע/תשלום.
-  * `due_date` (`DATE`, `NULLABLE`): תאריך יעד לביצוע או מועד התשלום הבא.
-  * `recurrence` (`TEXT`, `CHECK (recurrence IN ('none', 'weekly', 'monthly', 'bimonthly'))`): קובע האם סימון ביצוע/תשלום סוגר את הפריט לצמיתות (`none`) או מקדם אוטומטית את `due_date` בשבוע, חודש או חודשיים.
-  * `estimated_amount_ils` (`NUMERIC(10,2)`, `NULLABLE`): סכום מוערך לחשבון, המועבר אוטומטית לטופס ההוצאה בעת לחיצה על `שילמנו · רשום הוצאה`.
-  * `is_done` (`BOOLEAN`, `DEFAULT FALSE`): סטטוס השלמה (רלוונטי לפריטי `none`).
+* **עמודות וערכים:** `id`, `item_type` (`'task' | 'bill'`), `title`, `assigned_to` (`'tomer' | 'meitav' | 'both'`), `due_date`, `recurrence` (`'none' | 'weekly' | 'monthly' | 'bimonthly'`), `estimated_amount_ils`, `is_done`, `created_at`.
 
 ### 7. `public.memos_and_upgrades` (לוח הפתעות, פתקי ממו ושדרוגים)
-* **מטרה:** מנוע הודעות מתוזמנות וקופצות בין בני הזוג, ופרסום עדכוני גרסה באפליקציה.
-* **עמודות וערכים:**
-  * `id` (`UUID`, `PRIMARY KEY`).
-  * `kind` (`TEXT`, `CHECK (kind IN ('memo', 'upgrade'))`): פתק אישי (`memo`) או הודעת שדרוג מערכת (`upgrade`).
-  * `title` (`TEXT`, `NOT NULL`), `body` (`TEXT`, `NOT NULL`).
-  * `created_by` (`TEXT`, `CHECK (created_by IN ('tomer', 'meitav'))`), `target_user` (`TEXT`, `CHECK (target_user IN ('tomer', 'meitav'))`).
-  * `release_condition` (`TEXT`, `CHECK (release_condition IN ('immediate', 'on_date', 'on_zero_balance'))`): תנאי ההקפצה בכניסה לאפליקציה.
-  * `release_date` (`DATE`, `NULLABLE`): תאריך היעד כאשר `release_condition = 'on_date'`.
-  * `dismissed_popup` (`BOOLEAN`, `DEFAULT FALSE`): כאשר `TRUE`, הפתק נשאר גלוי בלוח הפתקים אך לא יוקפץ שוב כחלון מודאלי בכניסה.
+* **עמודות וערכים:** `id`, `kind` (`'memo' | 'upgrade'`), `title`, `body`, `created_by`, `target_user`, `release_condition` (`'immediate' | 'on_date' | 'on_zero_balance'`), `release_date`, `dismissed_popup`, `created_at`.
 
 ---
 
 ## 5. מודל האבטחה, הרשאות ו-Storage
 
-1. **חסימה ברמת ההרשמה (Database Trigger):**
-   * טריגר `on_auth_user_created_check_whitelist` על טבלת המערכת `auth.users` מופעל לפני יצירת משתמש חדש (`BEFORE INSERT`). אם כתובת האימייל החוזרת מ-Google OAuth אינה מופיעה בטבלת `public.allowed_users`, הפעולה נדחית עם חריגת `Access denied`.
+1. **חסימה ברמת ההרשמה (Database Trigger):** טריגר `on_auth_user_created_check_whitelist` על `auth.users` חוסם כל התחברות Google שאינה מופיעה ב-`public.allowed_users`.
 2. **נעילת שורות (Row Level Security — RLS):**
-   * על כל 7 הטבלאות מופעל `ENABLE ROW LEVEL SECURITY` עם מדיניות אחידה הנשענת על הפונקציה `public.is_household_member()` (שבפועל מאמתת ש-`auth.jwt() ->> 'email'` קיים ב-`allowed_users`). כל בקשה אנונימית או ממשתמש חיצוני נחסמת לחלוטין ברמת PostgreSQL.
-   * עבור פעולות `UPDATE` (כגון סימון מוצרים בטבלת `public.shopping_items`), נדרשת מדיניות `UPDATE` פעילה לתפקיד `authenticated` בנוסף למדיניות `SELECT`; פונקציית `toggleShoppingItem` מצרפת `.select('id, is_checked')` כדי לזהות חסימת RLS שקטה של `0` שורות ולהתריע למשתמש.
-3. **אחסון תמונות פולארויד (`Supabase Storage`):**
-   * הוגדר Bucket פרטי (`public = false`) בשם **`avatars`**.
-   * התמונות נשמרות תחת השמות הקבועים `tomer.jpg` ו-`meitav.jpg` (עם `upsert: true` ודחיסה בצד הלקוח לגודל מקסימלי של `360px`).
-   * הצגת התמונות באפליקציה מתבצעת באמצעות **Signed URLs** התקפים לשעה אחת (`createSignedUrl(..., 3600)`), כך שהתמונות לעולם אינן חשופות בכתובת ציבורית.
+   * על כל הטבלאות מופעל `ENABLE ROW LEVEL SECURITY` הנשען על `public.is_household_member()`.
+   * עבור `public.shopping_items` ו-`public.allowed_users` הוגדרו במפורש מדיניות `SELECT` ו-`UPDATE` למשתמשים מאומתים, והפונקציות ב-`js/api.js` מצרפות `.select(...)` לאחר כל `UPDATE` כדי לזהות חסימת RLS שקטה של `0` שורות.
+3. **אחסון תמונות פולארויד (`Supabase Storage`):** Bucket פרטי בשם `avatars` (`tomer.jpg`, `meitav.jpg`), גישה דרך Signed URLs לשעה אחת בלבד.
 
 ---
 
@@ -318,27 +271,22 @@ $$
 \text{netTomer} = \sum_{i \in \text{OpenExpenses}} \begin{cases} \text{amount\_ils}_i - \text{TomerShare}_i & \text{if } \text{paid\_by}_i = \text{'tomer'} \\ -\text{TomerShare}_i & \text{if } \text{paid\_by}_i = \text{'meitav'} \end{cases}
 $$
 
-* **אם $\text{netTomer} > 0.5$:** מיטב חייבת לתומר סכום של $\text{netTomer}$.
-* **אם $\text{netTomer} < -0.5$:** תומר חייב למיטב סכום של $|\text{netTomer}|$.
-* **אם $|\text{netTomer}| \le 0.5$:** המרחב מוגדר כמאוזן על האפס (`₪0`).
+* **אם** $\text{netTomer} > 0.5$**:** מיטב חייבת לתומר סכום של $\text{netTomer}$.
+* **אם** $\text{netTomer} < -0.5$**:** תומר חייב למיטב סכום של $|\text{netTomer}|$.
+* **אם** $|\text{netTomer}| \le 0.5$**:** המרחב מוגדר כמאוזן על האפס (`₪0`).
 
 ### ב. מנגנון הקפצת הפתעות ושדרוגים (`checkPendingPopups`)
-בעת טעינת האפליקציה (`bootstrap`), המערכת סורקת פעם אחת (`popupsCheckedOnce`) את טבלת `memos_and_upgrades` עבור המשתמש המחובר (`target_user === state.user.role`) שטרם הושתקו (`dismissed_popup === false`):
-1. `immediate`: קופץ מיד בטעינה.
-2. `on_date`: קופץ אם `release_date <= todayISO()`.
-3. `on_zero_balance`: מחשב בזמן אמת את `calcNetTomer` עבור מרחב `הבית`, ומקפיץ את ההפתעה רק כאשר $|\text{homeNet}| < 0.5$.
+בעת טעינת האפליקציה (`bootstrap`), המערכת סורקת פעם אחת (`popupsCheckedOnce`) את `memos_and_upgrades` עבור המשתמש המחובר שטרם הושתקו (`dismissed_popup === false`) לפי התנאים `immediate`, `on_date` או `on_zero_balance` ($|\text{homeNet}| < 0.5$).
 
-### ג. עדכון אופטימי ברשימת הקניות ומניעת דריסות (`Optimistic UI` & `pendingShopLocks`)
-כדי למנוע השהיות רשת או החמצות מגע בסופר באייפון:
-1. **עדכון מסך מיידי (`0ms`):** לחיצה על שורת מוצר (`toggle-shop`) או על **"בחר הכל ✓"** (`toggle-all-shop`) משנה מיד את `is_checked` בתוך `state.shoppingItems` ומפעילה `renderApp()` לפני הפנייה לשרת.
-2. **נעילת סנכרון זמנית (`pendingShopLocks`):** מזהי הפריטים שנלחצו נשמרים ב-`Set` למשך `2500ms`. כל עוד `pendingShopLocks.size > 0`, מאזין ה-`Realtime` ב-`app.js` מדלג על טעינה חוזרת מהשרת כדי שלא לדרוס לחיצות רצופות.
-3. **אימות מול מסד הנתונים ו-Rollback:** השמירה ברקע מתבצעת עם `.update({ is_checked }).eq('id', id).select('id, is_checked')`. רק אם מתקבלת שגיאה או חוזרות `0` שורות, המסך משחזר את המצב הקודם ומציג התראה.
+### ג. עדכון אופטימי ברשימת הקניות ובצבעים האישיים (`Optimistic UI` & Locks)
+1. **עדכון מסך מיידי (`0ms`):** לחיצה על שורת מוצר (`toggle-shop`), על **"בחר הכל ✓"** (`toggle-all-shop`) או על צבע אישי (`set-user-color`) מעדכנת מיד את ה-`state` ומפעילה `renderApp()` לפני הפנייה לרשת.
+2. **נעילת סנכרון זמנית (`pendingShopLocks` / `pendingColorLocks`):** מונעת ממאזין ה-`Realtime` ב-`app.js` לדרוס את המסך בזמן לחיצות רצופות.
+3. **אימות מול מסד הנתונים ו-Rollback:** השמירה ברקע מתבצעת עם `.select(...)`. רק במקרה של שגיאה או `0` שורות שחזרו, המסך משחזר את המצב הקודם ומציג התראה.
 
 ---
 
 ## 7. הנחיות להמשך פיתוח, תחזוקה ודיוק האפיון
 
-* **סדר עבודה בשינויי ארכיטקטורה:** בכל הוספת שדה, טבלה או פיצ׳ר חדש — יש לעדכן תחילה את סכמת ה-SQL ב-Supabase (כולל מדיניות RLS מתאימה ל-`SELECT`, `INSERT`, `UPDATE`, `DELETE`), לאחר מכן לעדכן את הפרק המתאים בקובץ `README.md` זה, ורק אז לממש בקוד (`js/api.js` $\leftarrow$ `js/ui/*.js`).
-* **אימות פעולות `UPDATE` מול RLS:** ב-Supabase, חסימת RLS על `UPDATE` אינה מחזירה שגיאה אלא מעדכנת `0` שורות בשקט. בכל קריאת `update` קריטית יש לצרף `.select()` ולוודא חזרת רשומה.
-* **מניעת השהיית Supabase (`Keep-Alive`):** קובץ האוטומציה `.github/workflows/keep-supabase-alive.yml` פעיל ומריץ דגימת `GET` כל 3 ימים באמצעות ה-Secrets המוגדרים ב-GitHub (`SUPABASE_URL` ו-`SUPABASE_PUBLISHABLE_KEY`). אם מפתח ה-API ב-Supabase יוחלף בעתיד, יש לעדכן אותו במקביל הן ב-`js/config.js` והן תחת **Settings $\rightarrow$ Secrets and variables $\rightarrow$ Actions** ב-GitHub.
-* **עבודה שוטפת עם AI:** בכל שיחה עתידית על הרחבת המערכת, ניתן להפנות לקובץ `README.md` זה כבסיס ההנדסי המלא של הפרויקט.
+* **סדר עבודה בשינויי ארכיטקטורה:** עדכון סכמת SQL ומדיניות RLS ב-Supabase $\leftarrow$ עדכון `README.md` $\leftarrow$ מימוש בקוד (`js/api.js` $\leftarrow$ `js/ui/*.js`).
+* **אימות פעולות `UPDATE` מול RLS:** בכל קריאת `update` קריטית יש לצרף `.select()` ולוודא חזרת רשומה כדי למנוע עדכון שקט של `0` שורות.
+* **מניעת השהיית Supabase (`Keep-Alive`):** קובץ `.github/workflows/keep-supabase-alive.yml` מריץ דגימת `GET` כל 3 ימים באמצעות Secrets (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`).
