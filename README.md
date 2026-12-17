@@ -22,6 +22,7 @@
 
 המערכת היא אפליקציית ווב מתקדמת (**PWA — Progressive Web App**) המותאמת למחשב ולאייפון, בעיצוב נקי וקריא המבוסס על גופן **`Assistant`**, שנועדה לנהל במשותף את כל ההיבטים התפעוליים והכלכליים של הבית והטיולים של תומר ומיטב:
 
+* **ניווט קרוסלה חי בהחלקה (`Swipe Carousel`):** מעבר חלק בין 6 הטאבים הראשיים באמצעות גרירה אופקית 1:1 עם האצבע באייפון (או במשטח המגע במחשב) המבוססת על `CSS Scroll-Snap`, עם סנכרון ומרכוז אוטומטי של סרגל הטאבים העליון.
 * **התאמה אישית וצבעים מסונכרנים (`allowed_users.color`):** לכל אחד מבני הזוג פלטת צבע אישית הניתנת לבחירה מתחת לכרטיס הפולארויד. הצבע משפיע בזמן אמת על הכותרת והכפתורים הראשיים של המשתמש המחובר, וכן צובע שורות הוצאות (לפי המשלם), משימות וחשבונות (לפי האחראי) ופתקי ממו (לפי הכותב).
 * **הפרדת מרחבים כלכליים (`spaces`):** ניהול מאזן עצמאי לבית השוטף ולכל טיול (פעיל או בארכיון) ללא ערבוב הוצאות.
 * **ניהול כספים ומט״ח בסגנון Splitwise (`expenses` & `settlement_periods`):** טופס הוצאה מהיר ואינטואיטיבי עם כפתורי קיצור לבחירת משלם וחלוקה (50/50, הכל על אחד הצדדים, אחוזים או סכום מדויק) וסיכום חוב חי, לצד המרת מט״ח ידנית וסגירת מחזורי התחשבנות לארכיון.
@@ -35,7 +36,7 @@
 ```mermaid
 flowchart LR
     subgraph Client ["דפדפן / אייפון PWA (GitHub Pages)"]
-        UI["שכבת תצוגה<br/>js/ui/*.js + css/*.css"]
+        UI["שכבת תצוגה + קרוסלת Swipe<br/>js/ui/*.js + css/*.css"]
         State["זיכרון מקומי + צבעים<br/>js/state.js"]
         API["שכבת תקשורת<br/>js/api.js (Optimistic UI)"]
         Auth["אימות וחיבור<br/>js/supabaseClient.js"]
@@ -85,7 +86,7 @@ flowchart LR
 | נתיב הקובץ | תפקיד במערכת | לוגיקה מרכזית ואופן פעולה |
 | :--- | :--- | :--- |
 | **`css/variables.css`** | משתני עיצוב (Design Tokens) | מגדיר פלטת פשתן חמה, גופן אחיד (`Assistant`) בכל המשתנים (`--font-sans`, `--font-serif`, `--font-hand`), ומשתני צבע אישיים (`--tomer-color/dark/soft/tint` ו-`--meitav-color/dark/soft/tint`) שמתעדכנים דינמית מ-JS. |
-| **`css/layout.css`** | פריסת שלד וניווט | מעצב את מסך ההתחברות, הכותרת העליונה (שמקבלת את `--theme-main` של המשתמש המחובר), בורר המרחבים האופקי (`.spaces-bar`), סרגל 6 הטאבים ורשתות העמודות הרספונסיביות. |
+| **`css/layout.css`** | פריסת שלד, ניווט וקרוסלה | מעצב את מסך ההתחברות, הכותרת העליונה (`--theme-main`), בורר המרחבים (`.spaces-bar`), סרגל 6 הטאבים עם גלילה חלקה (`.main-tabs`), ואת מסילת הקרוסלה האופקית (`.wrap.main-content` עם `scroll-snap-type: x mandatory` והגבלת גובה לטאבים שאינם פעילים). |
 | **`css/components.css`** | רכיבי UI רב-פעמיים | מעצב כרטיסים, כפתורים, תגיות, כרטיסי הפולארויד עם בוחר פלטת הצבעים (`.color-picker-row`, `.color-dot`), רכיבי מסך ההוצאה בסגנון Splitwise (`.sw-hero-box`, `.sw-pills`, `.sw-summary-card`), ומניעת זום אוטומטי ב-iOS (`font-size: 16px !important`). |
 | **`css/views.css`** | עיצוב ייעודי לטאבים | מעצב כרטיסי מדדים, גרף קטגוריות, שורות קניות מותאמות מגע (`.shop-item-row`), וצביעה אישית של שורות הוצאות (`.expense-row.paid-by-*`), משימות וחשבונות (`.assigned-row.assigned-*`) ופתקי ממו (`.sticky-note.by-*`). |
 
@@ -98,7 +99,7 @@ flowchart LR
 | **`js/state.js`** | ניהול מצב וצבעים (State) | מחזיק את `USER_COLOR_PALETTE` (8 צבעים קריאים), אובייקט `state` מרכזי (כולל `userColors`), ופונקציית `applyUserColors()` המעדכנת את משתני ה-CSS הגלובליים ואת צבע הכפתורים הראשי (`--theme-main`) לפי המשתמש המחובר. |
 | **`js/utils.js`** | חישובים מתמטיים ועזרים | כולל את מנוע חישוב החוב (`calcNetTomer`, `getDebtSummary`), מחולל ההתראות (`buildReminders`), חישובי תאריכים חוזרים, ייצוא CSV (`UTF-8 BOM`), ודחיסת תמונות פולארויד (`compressImageFile`). |
 | **`js/api.js`** | שכבת תקשורת מול הענן | טוען במקביל 8 טבלאות (כולל צבעי `allowed_users`), מנהל קישורים חתומים לתמונות, CRUD, ערוץ `Realtime` (כולל `allowed_users`), ועדכון אופטימי לקניות (`toggleShoppingItemOptimistic`, `toggleAllShoppingItemsOptimistic`) ולצבעים (`updateUserColorOptimistic`) עם נעילות `pendingShopLocks` ו-`pendingColorLocks`. |
-| **`js/app.js`** | בקר ראשי (Controller) | נקודת הכניסה (`bootstrap`): מאמתת גישה, מפעילה `applyUserColors()` בכל רינדור, מנתבת לחיצות (`handleAction`, כולל `set-user-color`, `toggle-shop`, `toggle-all-shop`), ומשהה רענוני Realtime בזמן שנעילות אופטימיות פעילות. |
+| **`js/app.js`** | בקר ראשי (Controller) | נקודת הכניסה (`bootstrap`): מאמתת גישה, מפעילה `applyUserColors()` ומרנדרת את 6 התצוגות על מסילת הקרוסלה, מנהלת את `setupCarouselSwipe()` ו-`scrollTrackToTab()` לסנכרון חי בין הגרירה לסרגל הטאבים, מנתבת לחיצות (`handleAction`), ומשהה רענוני Realtime בזמן שנעילות אופטימיות פעילות. |
 
 ### ד. שכבת התצוגות (`js/ui/`)
 
@@ -271,9 +272,9 @@ $$
 \text{netTomer} = \sum_{i \in \text{OpenExpenses}} \begin{cases} \text{amount\_ils}_i - \text{TomerShare}_i & \text{if } \text{paid\_by}_i = \text{'tomer'} \\ -\text{TomerShare}_i & \text{if } \text{paid\_by}_i = \text{'meitav'} \end{cases}
 $$
 
-* **אם** $\text{netTomer} > 0.5$**:** מיטב חייבת לתומר סכום של $\text{netTomer}$.
-* **אם** $\text{netTomer} < -0.5$**:** תומר חייב למיטב סכום של $|\text{netTomer}|$.
-* **אם** $|\text{netTomer}| \le 0.5$**:** המרחב מוגדר כמאוזן על האפס (`₪0`).
+* **אם $\text{netTomer} > 0.5$:** מיטב חייבת לתומר סכום של $\text{netTomer}$.
+* **אם $\text{netTomer} < -0.5$:** תומר חייב למיטב סכום של $|\text{netTomer}|$.
+* **אם $|\text{netTomer}| \le 0.5$:** המרחב מוגדר כמאוזן על האפס (`₪0`).
 
 ### ב. מנגנון הקפצת הפתעות ושדרוגים (`checkPendingPopups`)
 בעת טעינת האפליקציה (`bootstrap`), המערכת סורקת פעם אחת (`popupsCheckedOnce`) את `memos_and_upgrades` עבור המשתמש המחובר שטרם הושתקו (`dismissed_popup === false`) לפי התנאים `immediate`, `on_date` או `on_zero_balance` ($|\text{homeNet}| < 0.5$).
@@ -282,6 +283,11 @@ $$
 1. **עדכון מסך מיידי (`0ms`):** לחיצה על שורת מוצר (`toggle-shop`), על **"בחר הכל ✓"** (`toggle-all-shop`) או על צבע אישי (`set-user-color`) מעדכנת מיד את ה-`state` ומפעילה `renderApp()` לפני הפנייה לרשת.
 2. **נעילת סנכרון זמנית (`pendingShopLocks` / `pendingColorLocks`):** מונעת ממאזין ה-`Realtime` ב-`app.js` לדרוס את המסך בזמן לחיצות רצופות.
 3. **אימות מול מסד הנתונים ו-Rollback:** השמירה ברקע מתבצעת עם `.select(...)`. רק במקרה של שגיאה או `0` שורות שחזרו, המסך משחזר את המצב הקודם ומציג התראה.
+
+### ד. ניווט קרוסלה חי בהחלקה (`CSS Scroll-Snap Carousel`)
+1. **מסילה אופקית אחת:** מיכל `.wrap.main-content` מוגדר כ-Flex אופקי עם `scroll-snap-type: x mandatory`, וכל 6 התצוגות (`#view-overview` עד `#view-surprises`) מרונדרות זו לצד זו ברוחב `100%`.
+2. **סנכרון דו-כיווני בזמן אמת:** מאזין `scroll` ב-`setupCarouselSwipe()` מחשב באמצעות `getBoundingClientRect()` (תואם RTL בכל הדפדפנים ו-iOS) איזה טאב קרוב ביותר למרכז המסך, מעדכן את `state.activeTab` וממרכז אוטומטית את כפתור הטאב הפעיל ב-`.main-tabs`.
+3. **מניעת גלילה ריקה:** טאבים שאינם פעילים מקבלים `max-height: 75vh; overflow: hidden` עד שהם נכנסים לפוקוס, כדי שטאב ארוך (כמו כספים) לא ייצור שטח לבן מיותר בתחתית של טאב קצר.
 
 ---
 
