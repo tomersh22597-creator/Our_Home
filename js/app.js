@@ -10,7 +10,34 @@ import { renderTasks } from './ui/tasksView.js';
 import { renderTrips } from './ui/tripsView.js';
 import { renderSurprises } from './ui/surprisesView.js';
 
+const TAB_ORDER = ['overview', 'money', 'shop', 'tasks', 'trips', 'surprises'];
 let popupsCheckedOnce = false;
+
+/**
+ * מעבר מרכזי בין טאבים (מלחיצה או מהחלקה) כולל מרכוז בסרגל העליון ואנימציה.
+ */
+function switchTab(nextTab, slideDir = null) {
+  if (!TAB_ORDER.includes(nextTab)) return;
+  modal.closeModal();
+  if (nextTab === state.activeTab) return;
+
+  state.activeTab = nextTab;
+  renderApp();
+
+  const activeBtn = document.querySelector(`.main-tabs button[data-id="${nextTab}"]`);
+  if (activeBtn) {
+    activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }
+
+  if (slideDir) {
+    const viewEl = document.getElementById(`view-${nextTab}`);
+    if (viewEl) {
+      viewEl.classList.remove('slide-from-left', 'slide-from-right');
+      void viewEl.offsetWidth;
+      viewEl.classList.add(slideDir === 'left' ? 'slide-from-left' : 'slide-from-right');
+    }
+  }
+}
 
 /**
  * רינדור מרכזי של הכותרת, המרחבים והטאב הפעיל.
@@ -93,9 +120,7 @@ async function handleAction(action, id, dataset) {
     case 'close':
       return modal.closeModal();
     case 'tab':
-      modal.closeModal();
-      state.activeTab = id;
-      return renderApp();
+      return switchTab(id);
     case 'switch-space':
       state.activeSpaceId = id;
       return renderApp();
@@ -299,5 +324,41 @@ document.getElementById('photo-file').addEventListener('change', async e => {
   renderApp();
   modal.showToast('תמונת הפולארויד עודכנה לשניכם!');
 });
+
+// מעבר בין טאבים בהחלקה אופקית (Swipe) במובייל — מותאם ל-RTL ול-iOS
+let swipeStart = null;
+
+document.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) return;
+  if (document.getElementById('app-shell').hidden) return;
+  if (!document.getElementById('modal').hidden) return;
+  if (e.target.closest('input, textarea, select, .spaces-bar, .main-tabs')) return;
+
+  const t = e.touches[0];
+  if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
+
+  swipeStart = { x: t.clientX, y: t.clientY, time: Date.now() };
+}, { passive: true });
+
+document.addEventListener('touchend', e => {
+  if (!swipeStart) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - swipeStart.x;
+  const dy = t.clientY - swipeStart.y;
+  const dt = Date.now() - swipeStart.time;
+  swipeStart = null;
+
+  if (dt > 600 || Math.abs(dx) < 65 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+
+  const idx = TAB_ORDER.indexOf(state.activeTab);
+  if (idx === -1) return;
+
+  // ב-RTL החלקה ימינה (dx > 0) מושכת את הטאב הבא משמאל
+  const step = dx > 0 ? 1 : -1;
+  const nextIdx = idx + step;
+  if (nextIdx < 0 || nextIdx >= TAB_ORDER.length) return;
+
+  switchTab(TAB_ORDER[nextIdx], dx > 0 ? 'left' : 'right');
+}, { passive: true });
 
 bootstrap();

@@ -147,3 +147,21 @@ h1, h2, h3, h4, p { margin: 0; }
   .cols-2 { grid-template-columns: 1fr; }
   .header-title { font-size: 26px; }
 }
+
+/* אנימציית מעבר חלקה בהחלקה (Swipe) בין טאבים */
+.main-content {
+  overflow-x: hidden;
+}
+
+@keyframes slideFromLeft {
+  from { opacity: 0.35; transform: translateX(-22px); }
+  to   { opacity: 1;    transform: translateX(0); }
+}
+
+@keyframes slideFromRight {
+  from { opacity: 0.35; transform: translateX(22px); }
+  to   { opacity: 1;    transform: translateX(0); }
+}
+
+.view.slide-from-left  { animation: slideFromLeft  0.18s ease-out; }
+.view.slide-from-right { animation: slideFromRight 0.18s ease-out; }
