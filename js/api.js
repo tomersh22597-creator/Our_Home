@@ -6,6 +6,7 @@ import { state, getHomeSpace } from './state.js';
  */
 export async function loadAllData() {
   const [
+    usersRes,
     spacesRes,
     periodsRes,
     expensesRes,
@@ -14,6 +15,7 @@ export async function loadAllData() {
     tasksRes,
     memosRes
   ] = await Promise.all([
+    supabase.from('allowed_users').select('role, display_name, color'),
     supabase.from('spaces').select('*').order('created_at', { ascending: true }),
     supabase.from('settlement_periods').select('*').order('settled_at', { ascending: false }),
     supabase.from('expenses').select('*').order('expense_date', { ascending: false }),
@@ -24,6 +26,10 @@ export async function loadAllData() {
   ]);
 
   if (spacesRes.error) throw spacesRes.error;
+
+  (usersRes.data || []).forEach(u => {
+    if (u.role && u.color) state.userColors[u.role] = u.color;
+  });
 
   state.spaces = spacesRes.data || [];
   state.periods = periodsRes.data || [];
@@ -159,6 +165,7 @@ export async function deleteRow(table, id) {
  */
 export function subscribeRealtime(onChangeCallback) {
   const tables = [
+    'allowed_users',
     'spaces',
     'settlement_periods',
     'expenses',
@@ -178,6 +185,39 @@ export function subscribeRealtime(onChangeCallback) {
 }
 
 export const pendingShopLocks = new Set();
+export const pendingColorLocks = new Set();
+
+/**
+ * שמירת צבע אישי למשתמש עם עדכון מסך מיידי (Optimistic UI)
+ */
+export async function updateUserColorOptimistic(role, colorHex, renderCallback) {
+  if (!['tomer', 'meitav'].includes(role) || !colorHex) return;
+  const prevColor = state.userColors[role];
+  if (prevColor === colorHex) return;
+
+  state.userColors[role] = colorHex;
+  pendingColorLocks.add(role);
+  if (renderCallback) renderCallback();
+
+  try {
+    const { data, error } = await supabase
+      .from('allowed_users')
+      .update({ color: colorHex })
+      .eq('role', role)
+      .select('role, color');
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error('העדכון נחסם בהרשאות Supabase (0 שורות עודכנו בטבלת allowed_users)');
+    }
+  } catch (err) {
+    console.error('Failed to save user color:', err);
+    state.userColors[role] = prevColor;
+    if (renderCallback) renderCallback();
+    alert('שגיאה בשמירת הצבע: ' + err.message);
+  } finally {
+    setTimeout(() => pendingColorLocks.delete(role), 2000);
+  }
+}
 
 /**
  * סימון/ביטול פריט בודד עם עדכון מסך מיידי (Optimistic UI)
