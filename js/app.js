@@ -1,5 +1,5 @@
 import { isConfigured, supabase, signInWithGoogle, signOut, verifyHouseholdUser } from './supabaseClient.js';
-import { state, getActiveSpace, getHomeSpace } from './state.js';
+import { state, getActiveSpace, getHomeSpace, applyUserColors } from './state.js';
 import { esc, calcNetTomer, addDays, addMonths, todayISO, buildReminders, exportSpaceExpensesCSV, compressImageFile } from './utils.js';
 import * as api from './api.js';
 import * as modal from './ui/modal.js';
@@ -16,6 +16,7 @@ let popupsCheckedOnce = false;
  * רינדור מרכזי של הכותרת, המרחבים והטאב הפעיל.
  */
 function renderApp() {
+  applyUserColors();
   const activeSpace = getActiveSpace();
   document.body.classList.toggle('space-trip', activeSpace && !activeSpace.is_home);
 
@@ -114,6 +115,8 @@ async function handleAction(action, id, dataset) {
       inp.click();
       return;
     }
+    case 'set-user-color':
+      return api.updateUserColorOptimistic(id, dataset.color, renderApp);
     case 'add-expense':
       return modal.openExpenseModal({}, null, async () => { await api.loadAllData(); renderApp(); });
     case 'edit-expense': {
@@ -260,7 +263,7 @@ async function bootstrap() {
 
   // חיבור לסנכרון חי בין המכשירים (מוגן מפני דריסה בזמן לחיצות מהירות)
   api.subscribeRealtime(async () => {
-    if (api.pendingShopLocks?.size > 0) return;
+    if (api.pendingShopLocks?.size > 0 || api.pendingColorLocks?.size > 0) return;
     await api.loadAllData();
     renderApp();
   });

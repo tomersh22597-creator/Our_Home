@@ -1,4 +1,4 @@
-import { state, getActiveSpace, getHomeSpace, personName } from '../state.js';
+import { USER_COLOR_PALETTE, state, getActiveSpace, getHomeSpace, personName } from '../state.js';
 import { esc, formatMoney, formatShortDate, calcNetTomer, getDebtSummary, buildReminders, todayISO } from '../utils.js';
 
 function renderPolaroidCard(role, netTomer) {
@@ -13,9 +13,10 @@ function renderPolaroidCard(role, netTomer) {
 
   const photoUrl = state.avatars[role];
   const initial = role === 'tomer' ? 'ת' : 'מ';
+  const currentHex = (state.userColors[role] || '').toLowerCase();
 
   return `
-    <article class="polaroid ${role === 'tomer' ? 'left' : 'right'} ${mood}">
+    <article class="polaroid ${role === 'tomer' ? 'left' : 'right'} ${mood}" data-role="${role}">
       <div class="washi-tape"></div>
       <div class="polaroid-frame" style="${photoUrl ? `background-image:url('${photoUrl}')` : ''}">
         ${photoUrl ? '' : initial}
@@ -26,6 +27,20 @@ function renderPolaroidCard(role, netTomer) {
       <button class="photo-upload-link" data-action="upload-photo" data-id="${role}">
         ${photoUrl ? 'החלפת תמונה 📸' : 'העלאת תמונת פנים 📸'}
       </button>
+      <div class="color-picker-row" role="group" aria-label="בחירת צבע אישי ל${personName(role)}">
+        ${USER_COLOR_PALETTE.map(c => `
+          <button
+            type="button"
+            class="color-dot ${c.hex.toLowerCase() === currentHex ? 'on' : ''}"
+            style="background:${c.hex}"
+            title="${esc(c.name)}"
+            aria-label="${esc(c.name)}"
+            data-action="set-user-color"
+            data-id="${role}"
+            data-color="${c.hex}"
+          ></button>
+        `).join('')}
+      </div>
     </article>
   `;
 }
@@ -90,10 +105,10 @@ export function renderOverview() {
         <h3>הוצאות אחרונות במרחב</h3>
         ${openExpenses.length
           ? openExpenses.slice(0, 4).map(e => `
-              <div class="list-row">
+              <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
                 <div class="row-main">
                   <strong>${esc(e.title)}</strong>
-                  <small>שילם/ה ${personName(e.paid_by)} · ${esc(e.category)} · ${formatShortDate(e.expense_date)}</small>
+                  <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${personName(e.paid_by)}</span> · ${esc(e.category)} · ${formatShortDate(e.expense_date)}</small>
                 </div>
                 <div class="row-end">
                   <b>${formatMoney(e.amount_ils)}</b>

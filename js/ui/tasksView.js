@@ -36,10 +36,13 @@ export function renderTasks() {
               const diff = b.due_date ? dayDiff(b.due_date, today) : 99;
               const badge = diff < 0 ? '<span class="tag warn">באיחור</span>' : diff <= 4 ? '<span class="tag soon">בקרוב</span>' : '';
               return `
-                <div class="list-row">
+                <div class="list-row assigned-row assigned-${esc(b.assigned_to)}">
                   <div class="row-main">
                     <strong>${esc(b.title)}</strong>
-                    <small>${b.due_date ? `יעד: ${formatShortDate(b.due_date)}` : ''} · ${REC_LABELS[b.recurrence] || ''} · ${personName(b.assigned_to)}</small>
+                    <small>
+                      <span class="payer-pill role-${esc(b.assigned_to)}">${personName(b.assigned_to)}</span>
+                      ${b.due_date ? `יעד: ${formatShortDate(b.due_date)}` : ''} · ${REC_LABELS[b.recurrence] || ''}
+                    </small>
                   </div>
                   <div class="row-end">
                     ${badge}
@@ -67,13 +70,13 @@ export function renderTasks() {
 
         ${tasks.length
           ? tasks.map(t => `
-              <div class="list-row ${t.is_done ? 'done-item' : ''}">
+              <div class="list-row assigned-row assigned-${esc(t.assigned_to)} ${t.is_done ? 'done-item' : ''}">
                 <button class="check-circle" data-action="toggle-task" data-id="${t.id}" aria-pressed="${t.is_done}" aria-label="סימון משימה"></button>
                 <div class="row-main">
                   <strong>${esc(t.title)}</strong>
                   <small>${t.due_date ? formatShortDate(t.due_date) : 'ללא תאריך'} · ${REC_LABELS[t.recurrence] || ''}</small>
                 </div>
-                <span class="tag">${personName(t.assigned_to)}</span>
+                <span class="tag tag-role-${esc(t.assigned_to)}">${personName(t.assigned_to)}</span>
                 <div class="mini-links">
                   <button class="del" data-action="delete-row" data-table="tasks_and_bills" data-id="${t.id}">מחיקה</button>
                 </div>

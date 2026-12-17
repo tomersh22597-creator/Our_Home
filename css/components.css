@@ -219,3 +219,152 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--theme-soft)
     font-size: 16px !important;
   }
 }
+
+/* שדרוג טיפוגרפיה וצבעים אישיים בכרטיסי הפולארויד */
+.polaroid[data-role="tomer"] { border-top: 4px solid var(--tomer-color); }
+.polaroid[data-role="meitav"] { border-top: 4px solid var(--meitav-color); }
+
+.polaroid[data-role="tomer"] .washi-tape { background: var(--tomer-soft); border-inline-color: var(--tomer-color); }
+.polaroid[data-role="meitav"] .washi-tape { background: var(--meitav-soft); border-inline-color: var(--meitav-color); }
+
+.polaroid[data-role="tomer"] .polaroid-frame { box-shadow: 0 0 0 3px var(--tomer-color); color: var(--tomer-color); }
+.polaroid[data-role="meitav"] .polaroid-frame { box-shadow: 0 0 0 3px var(--meitav-color); color: var(--meitav-color); }
+
+.polaroid-name { font-family: var(--font-sans); font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.polaroid-handwriting {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 4px;
+}
+.polaroid[data-role="tomer"] .polaroid-handwriting { color: var(--tomer-color); }
+.polaroid[data-role="meitav"] .polaroid-handwriting { color: var(--meitav-color); }
+.polaroid.sad .polaroid-handwriting { color: var(--warn); }
+
+/* בוחר פלטת צבעים אישית בתחתית הפולארויד */
+.color-picker-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.color-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(35, 31, 32, 0.2);
+  cursor: pointer;
+  padding: 0;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.color-dot:active { transform: scale(0.92); }
+.color-dot.on {
+  transform: scale(1.14);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink);
+}
+
+/* מסך הזנת הוצאה בסגנון Splitwise */
+.sw-hero-box {
+  background: var(--bg-linen);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sw-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sw-cat-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--bg-paper);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  flex: none;
+}
+.sw-amount-row {
+  display: grid;
+  grid-template-columns: 1fr 122px;
+  gap: 8px;
+  align-items: center;
+}
+.sw-amount-input {
+  font-size: 26px !important;
+  font-weight: 800 !important;
+  padding: 8px 12px !important;
+  letter-spacing: -0.02em;
+}
+.sw-section-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 6px;
+  display: block;
+}
+.sw-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.sw-pill {
+  flex: 1 1 auto;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.sw-pill.on {
+  background: var(--theme-main);
+  border-color: var(--theme-main);
+  color: #FFFDF9;
+}
+.sw-pill.payer-tomer.on {
+  background: var(--tomer-color);
+  border-color: var(--tomer-color);
+  color: #FFFDF9;
+}
+.sw-pill.payer-meitav.on {
+  background: var(--meitav-color);
+  border-color: var(--meitav-color);
+  color: #FFFDF9;
+}
+.sw-summary-card {
+  background: var(--theme-soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sw-summary-main {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.sw-summary-sub {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}

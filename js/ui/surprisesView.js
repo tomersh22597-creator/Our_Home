@@ -23,10 +23,10 @@ export function renderSurprises() {
                 : 'קופץ מיד בכניסה';
 
             return `
-              <article class="sticky-note ${m.kind === 'upgrade' ? 'upgrade' : ''}">
+              <article class="sticky-note ${m.kind === 'upgrade' ? 'upgrade' : ''} by-${esc(m.created_by)}">
                 <div>
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                    <span class="tag ${m.kind === 'upgrade' ? 'ok' : ''}">${m.kind === 'upgrade' ? '🚀 שדרוג' : '💌 פתק ממו'}</span>
+                    <span class="tag ${m.kind === 'upgrade' ? 'ok' : `tag-role-${esc(m.created_by)}`}">${m.kind === 'upgrade' ? '🚀 שדרוג' : '💌 פתק ממו'}</span>
                     <small class="muted">מאת ${personName(m.created_by)} אל ${personName(m.target_user)}</small>
                   </div>
                   <h4>${esc(m.title)}</h4>

@@ -10,7 +10,6 @@ export function renderMoney() {
   const openExpenses = allSpaceExpenses.filter(e => !e.period_id);
   const isArchivedTrip = !space.is_home && space.is_archived;
 
-  // בטיול סגור בארכיון מציגים את כל הוצאות הטיול בגרף וברשימה; במרחב פעיל מציגים את המחזור הפתוח
   const displayedExpenses = isArchivedTrip ? allSpaceExpenses : openExpenses;
   const netTomer = isArchivedTrip ? 0 : calcNetTomer(openExpenses);
   const debt = getDebtSummary(netTomer);
@@ -56,10 +55,13 @@ export function renderMoney() {
         <h3>${isArchivedTrip ? `כל הוצאות הטיול (${displayedExpenses.length})` : `הוצאות פתוחות (${displayedExpenses.length})`}</h3>
         ${displayedExpenses.length
           ? displayedExpenses.map(e => `
-              <div class="list-row">
+              <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
                 <div class="row-main">
                   <strong>${esc(e.title)}</strong>
-                  <small>שילם/ה ${personName(e.paid_by)} · ${esc(e.category)} · ${formatShortDate(e.expense_date)} · תומר ${round2(e.split_tomer_pct)}%</small>
+                  <small>
+                    <span class="payer-pill paid-by-${esc(e.paid_by)}">שילם/ה ${personName(e.paid_by)}</span>
+                    ${esc(e.category)} · ${formatShortDate(e.expense_date)} · תומר ${round2(e.split_tomer_pct)}%
+                  </small>
                   ${e.fx_pending ? '<span class="tag warn" style="align-self:flex-start;margin-top:3px">ממתין להמרה לש״ח</span>' : ''}
                 </div>
                 <div class="row-end">

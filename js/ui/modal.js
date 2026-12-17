@@ -3,6 +3,17 @@ import { state, getActiveSpace } from '../state.js';
 import { esc, num, round2, formatMoney, todayISO, buildReminders } from '../utils.js';
 import * as api from '../api.js';
 
+const CATEGORY_ICONS = {
+  'סופר': '🛒',
+  'אוכל בחוץ': '🍽️',
+  'חשבונות': '🧾',
+  'שכירות': '🏠',
+  'לבית': '🛋️',
+  'בילויים': '🎉',
+  'נסיעות': '✈️',
+  'אחר': '📌'
+};
+
 const modalEl = () => document.getElementById('modal');
 const titleEl = () => document.getElementById('modal-title');
 const bodyEl = () => document.getElementById('modal-body');
@@ -63,10 +74,20 @@ export function openSurprisePopupModal(memo, onAfterUpdate) {
 }
 
 /**
- * טופס הוספה / עריכה של הוצאה (כולל המרת מט"ח ידנית לש"ח לאחר חיוב אשראי).
+ * טופס הוספה / עריכה של הוצאה בסגנון Splitwise:
+ * תיאור + סכום גדול למעלה, כפתורי בחירה מהירה למי שילם ולאופן החלוקה, סיכום חוב חי, תאריך וקטגוריה.
  */
 export function openExpenseModal(preset = {}, editExpense = null, onSaved = null) {
   const activeSpace = getActiveSpace();
+
+  const detectSplitMode = pct => {
+    const p = round2(num(pct));
+    if (p === 50) return 'half';
+    if (p === 100) return 'all_tomer';
+    if (p === 0) return 'all_meitav';
+    return 'percent';
+  };
+
   const data = editExpense ? {
     title: editExpense.title,
     amount: editExpense.amount_original,
@@ -77,7 +98,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     date: editExpense.expense_date,
     paid_by: editExpense.paid_by,
     category: editExpense.category,
-    split_mode: num(editExpense.split_tomer_pct) === 50 ? 'half' : 'percent',
+    split_mode: detectSplitMode(editExpense.split_tomer_pct),
     tomer_share: editExpense.split_tomer_pct
   } : {
     title: preset.title || '',
@@ -93,21 +114,19 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     tomer_share: 50
   };
 
-  openModal(editExpense ? 'עריכת הוצאה והמרת מט״ח' : 'הוספת הוצאה חדשה', `
+  openModal(editExpense ? 'עריכת הוצאה' : 'הוספת הוצאה', `
     <form id="expense-form" class="form-stack">
-      <label>על מה שילמנו?
-        <input name="title" required value="${esc(data.title)}" placeholder="למשל: קניות לשבת, ארוחת ערב">
-      </label>
-
-      <div class="form-row-2">
-        <label>סכום
-          <input name="amount" type="number" step="0.01" min="0.01" required value="${data.amount}">
-        </label>
-        <label>מטבע
-          <select name="currency">
+      <div class="sw-hero-box">
+        <div class="sw-title-row">
+          <div class="sw-cat-badge" id="sw-cat-icon">${CATEGORY_ICONS[data.category] || '📌'}</div>
+          <input name="title" required value="${esc(data.title)}" placeholder="תיאור ההוצאה (למשל: סופר, ארוחת ערב)">
+        </div>
+        <div class="sw-amount-row">
+          <input name="amount" class="sw-amount-input" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${data.amount}" placeholder="0.00">
+          <select name="currency" aria-label="מטבע">
             ${Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${k === data.currency ? 'selected' : ''}>${v}</option>`).join('')}
           </select>
-        </label>
+        </div>
       </div>
 
       <div id="fx-box" class="form-stack" style="background:var(--bg-linen);padding:12px;border-radius:12px">
@@ -117,60 +136,76 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
         </label>
         <div class="form-row-2">
           <label>שער המרה משוער
-            <input name="fx_rate" type="number" step="0.0001" min="0" value="${data.fx_rate}" placeholder="למשל 3.65">
+            <input name="fx_rate" type="number" inputmode="decimal" step="0.0001" min="0" value="${data.fx_rate}" placeholder="למשל 3.65">
           </label>
           <label>סכום סופי בש״ח (₪)
-            <input name="amount_ils" type="number" step="0.01" min="0" value="${data.amount_ils}">
+            <input name="amount_ils" type="number" inputmode="decimal" step="0.01" min="0" value="${data.amount_ils}">
           </label>
         </div>
-        <p class="hint">כשיירד החיוב באשראי, ערוך הוצאה זו, הזן את הסכום המדויק בש״ח והסר את סימון ההמתנה.</p>
+      </div>
+
+      <input type="hidden" name="paid_by" value="${esc(data.paid_by)}">
+      <input type="hidden" name="split_mode" value="${esc(data.split_mode)}">
+
+      <div>
+        <span class="sw-section-label">שולם על ידי:</span>
+        <div class="sw-pills" id="sw-payer-pills">
+          <button type="button" class="sw-pill payer-tomer ${data.paid_by === 'tomer' ? 'on' : ''}" data-paid="tomer">תומר</button>
+          <button type="button" class="sw-pill payer-meitav ${data.paid_by === 'meitav' ? 'on' : ''}" data-paid="meitav">מיטב</button>
+        </div>
+      </div>
+
+      <div>
+        <span class="sw-section-label">חלוקת ההוצאה:</span>
+        <div class="sw-pills" id="sw-split-pills">
+          <button type="button" class="sw-pill ${data.split_mode === 'half' ? 'on' : ''}" data-split="half">חצי-חצי (50/50)</button>
+          <button type="button" class="sw-pill ${data.split_mode === 'all_meitav' ? 'on' : ''}" data-split="all_meitav">הכל על מיטב</button>
+          <button type="button" class="sw-pill ${data.split_mode === 'all_tomer' ? 'on' : ''}" data-split="all_tomer">הכל על תומר</button>
+          <button type="button" class="sw-pill ${data.split_mode === 'percent' ? 'on' : ''}" data-split="percent">אחוזים (%)</button>
+          <button type="button" class="sw-pill ${data.split_mode === 'exact' ? 'on' : ''}" data-split="exact">סכום (₪)</button>
+        </div>
+      </div>
+
+      <label id="share-wrapper" hidden>
+        <span id="share-label">החלק של תומר (%)</span>
+        <input name="tomer_share" type="number" inputmode="decimal" step="0.01" min="0" value="${data.tomer_share}">
+      </label>
+
+      <div class="sw-summary-card">
+        <div class="sw-summary-main" id="split-debt-line"></div>
+        <div class="sw-summary-sub" id="split-preview"></div>
       </div>
 
       <div class="form-row-2">
-        <label>מי שילם?
-          <select name="paid_by">
-            <option value="tomer" ${data.paid_by === 'tomer' ? 'selected' : ''}>תומר</option>
-            <option value="meitav" ${data.paid_by === 'meitav' ? 'selected' : ''}>מיטב</option>
-          </select>
-        </label>
         <label>תאריך
           <input name="date" type="date" required value="${data.date}">
         </label>
-      </div>
-
-      <div class="form-row-2">
-        <label>אופן חלוקה
-          <select name="split_mode">
-            <option value="half" ${data.split_mode === 'half' ? 'selected' : ''}>חצי-חצי (50% / 50%)</option>
-            <option value="percent" ${data.split_mode === 'percent' ? 'selected' : ''}>לפי אחוזים</option>
-            <option value="exact">סכום מדויק בש״ח</option>
+        <label>קטגוריה
+          <select name="category">
+            ${EXPENSE_CATEGORIES.map(c => `<option value="${c}" ${c === data.category ? 'selected' : ''}>${CATEGORY_ICONS[c] || ''} ${c}</option>`).join('')}
           </select>
         </label>
-        <label id="share-wrapper">
-          <span id="share-label">חלק של תומר (%)</span>
-          <input name="tomer_share" type="number" step="0.01" min="0" value="${data.tomer_share}">
-        </label>
       </div>
-      <p class="hint" id="split-preview"></p>
-
-      <label>קטגוריה
-        <select name="category">
-          ${EXPENSE_CATEGORIES.map(c => `<option value="${c}" ${c === data.category ? 'selected' : ''}>${c}</option>`).join('')}
-        </select>
-      </label>
 
       <div class="form-actions">
-        <button type="submit" class="btn btn-primary" id="save-exp-btn">שמירת הוצאה</button>
+        <button type="submit" class="btn btn-primary" id="save-exp-btn" style="flex:1;justify-content:center">שמירת הוצאה</button>
         <button type="button" class="btn btn-ghost" data-action="close">ביטול</button>
       </div>
     </form>
   `);
 
   const form = document.getElementById('expense-form');
+  if (editExpense && editExpense.currency !== 'ILS') {
+    form.amount_ils.dataset.manual = '1';
+  }
+
   const syncFormUI = e => {
     if (e?.target?.name === 'amount_ils') e.target.dataset.manual = '1';
+    if (e?.target?.name === 'fx_rate') delete form.amount_ils.dataset.manual;
+
     const isFx = form.currency.value !== 'ILS';
     document.getElementById('fx-box').hidden = !isFx;
+    document.getElementById('sw-cat-icon').textContent = CATEGORY_ICONS[form.category.value] || '📌';
 
     const amt = num(form.amount.value);
     if (!isFx) {
@@ -181,18 +216,59 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     }
 
     const mode = form.split_mode.value;
-    document.getElementById('share-wrapper').hidden = mode === 'half';
+    const paidBy = form.paid_by.value;
+    const showCustom = mode === 'percent' || mode === 'exact';
+    document.getElementById('share-wrapper').hidden = !showCustom;
     document.getElementById('share-label').textContent = mode === 'exact' ? 'החלק של תומר (₪)' : 'החלק של תומר (%)';
 
     const ils = num(form.amount_ils.value);
     let pct = 50;
-    if (mode === 'percent') pct = num(form.tomer_share.value);
+    if (mode === 'all_tomer') pct = 100;
+    else if (mode === 'all_meitav') pct = 0;
+    else if (mode === 'percent') pct = num(form.tomer_share.value);
     else if (mode === 'exact') pct = ils > 0 ? (num(form.tomer_share.value) / ils) * 100 : 50;
     pct = Math.min(100, Math.max(0, round2(pct)));
 
+    const tomerPart = round2((ils * pct) / 100);
+    const meitavPart = round2(ils - tomerPart);
+
+    const debtLineEl = document.getElementById('split-debt-line');
+    if (ils <= 0) {
+      debtLineEl.textContent = 'הזינו סכום לראות את השפעת ההוצאה על המאזן';
+    } else if (paidBy === 'tomer') {
+      debtLineEl.textContent = meitavPart > 0.01
+        ? `מיטב תהיה חייבת לתומר ${formatMoney(meitavPart)}`
+        : 'תומר משלם על עצמו בלבד (ללא שינוי בחוב)';
+    } else {
+      debtLineEl.textContent = tomerPart > 0.01
+        ? `תומר יהיה חייב למיטב ${formatMoney(tomerPart)}`
+        : 'מיטב משלמת על עצמה בלבד (ללא שינוי בחוב)';
+    }
+
     document.getElementById('split-preview').textContent =
-      `חלוקה: תומר ${pct}% (${formatMoney((ils * pct) / 100)}) · מיטב ${round2(100 - pct)}% (${formatMoney((ils * (100 - pct)) / 100)})`;
+      `חלוקה: תומר ${pct}% (${formatMoney(tomerPart)}) · מיטב ${round2(100 - pct)}% (${formatMoney(meitavPart)})`;
   };
+
+  form.querySelectorAll('#sw-payer-pills button').forEach(btn => {
+    btn.onclick = () => {
+      form.paid_by.value = btn.dataset.paid;
+      form.querySelectorAll('#sw-payer-pills button').forEach(b => b.classList.toggle('on', b === btn));
+      syncFormUI();
+    };
+  });
+
+  form.querySelectorAll('#sw-split-pills button').forEach(btn => {
+    btn.onclick = () => {
+      form.split_mode.value = btn.dataset.split;
+      form.querySelectorAll('#sw-split-pills button').forEach(b => b.classList.toggle('on', b === btn));
+      if (btn.dataset.split === 'percent' && !form.tomer_share.value) form.tomer_share.value = 50;
+      if (btn.dataset.split === 'exact') {
+        const ils = num(form.amount_ils.value);
+        if (ils > 0) form.tomer_share.value = round2(ils / 2);
+      }
+      syncFormUI();
+    };
+  });
 
   form.addEventListener('input', syncFormUI);
   form.addEventListener('change', syncFormUI);
@@ -209,9 +285,12 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     const rate = currency === 'ILS' ? 1 : (num(fd.get('fx_rate')) || null);
     const amountIls = currency === 'ILS' ? amountOrig : (num(fd.get('amount_ils')) || amountOrig);
 
+    const mode = fd.get('split_mode');
     let pct = 50;
-    if (fd.get('split_mode') === 'percent') pct = num(fd.get('tomer_share'));
-    else if (fd.get('split_mode') === 'exact') pct = amountIls > 0 ? (num(fd.get('tomer_share')) / amountIls) * 100 : 50;
+    if (mode === 'all_tomer') pct = 100;
+    else if (mode === 'all_meitav') pct = 0;
+    else if (mode === 'percent') pct = num(fd.get('tomer_share'));
+    else if (mode === 'exact') pct = amountIls > 0 ? (num(fd.get('tomer_share')) / amountIls) * 100 : 50;
     pct = Math.min(100, Math.max(0, round2(pct)));
 
     const payload = {

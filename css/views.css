@@ -189,3 +189,87 @@
   pointer-events: none;
   accent-color: var(--theme-main);
 }
+
+/* צביעת שורות הוצאה לפי הצבע האישי של מי ששילם */
+.list-row.expense-row {
+  border-top: 0;
+  border-radius: 12px;
+  padding: 11px 12px;
+  margin-top: 8px;
+  border: 1px solid rgba(35, 31, 32, 0.08);
+  border-inline-start-width: 5px;
+}
+.list-row.expense-row:first-child { margin-top: 0; }
+
+.list-row.expense-row.paid-by-tomer {
+  background: var(--tomer-tint);
+  border-inline-start-color: var(--tomer-color);
+}
+.list-row.expense-row.paid-by-meitav {
+  background: var(--meitav-tint);
+  border-inline-start-color: var(--meitav-color);
+}
+
+.payer-pill {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  margin-inline-end: 4px;
+}
+.payer-pill.paid-by-tomer {
+  background: var(--tomer-soft);
+  color: var(--tomer-dark);
+}
+.payer-pill.paid-by-meitav {
+  background: var(--meitav-soft);
+  color: var(--meitav-dark);
+}
+
+/* צביעת משימות וחשבונות לפי אחראי */
+.list-row.assigned-row {
+  border-top: 0;
+  border-radius: 12px;
+  padding: 11px 12px;
+  margin-top: 8px;
+  border: 1px solid rgba(35, 31, 32, 0.08);
+  border-inline-start-width: 5px;
+}
+.list-row.assigned-row:first-child { margin-top: 0; }
+.list-row.assigned-row.assigned-tomer {
+  background: var(--tomer-tint);
+  border-inline-start-color: var(--tomer-color);
+}
+.list-row.assigned-row.assigned-meitav {
+  background: var(--meitav-tint);
+  border-inline-start-color: var(--meitav-color);
+}
+.list-row.assigned-row.assigned-both {
+  background: var(--bg-linen);
+  border-inline-start-color: var(--line);
+}
+
+.tag.tag-role-tomer, .payer-pill.role-tomer {
+  background: var(--tomer-soft);
+  color: var(--tomer-dark);
+}
+.tag.tag-role-meitav, .payer-pill.role-meitav {
+  background: var(--meitav-soft);
+  color: var(--meitav-dark);
+}
+.tag.tag-role-both, .payer-pill.role-both {
+  background: var(--bg-soft);
+  color: var(--ink);
+}
+
+/* צביעת פתקי ממו לפי מי שכתב אותם (קריא וברור עם Assistant) */
+.sticky-note h4 { font-family: var(--font-sans); font-weight: 800; }
+.sticky-note:not(.upgrade).by-tomer {
+  background: var(--tomer-soft);
+  border-inline-start: 5px solid var(--tomer-color);
+}
+.sticky-note:not(.upgrade).by-meitav {
+  background: var(--meitav-soft);
+  border-inline-start: 5px solid var(--meitav-color);
+}

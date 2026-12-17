@@ -1,5 +1,5 @@
 :root {
-  /* פלטת מגזין פשתן חם + מרווה תל-אביבי + טרקוטה */
+  /* פלטת בסיס חמה ונקייה */
   --bg-linen: #F5F1EB;
   --bg-paper: #FFFDF9;
   --bg-soft: #EAE3D7;
@@ -7,7 +7,7 @@
   --muted: #6E665F;
   --line: #DCD3C6;
 
-  /* צבעי מרחבים (הבית מול טיולים) */
+  /* צבע נושא פעיל (מתעדכן אוטומטית ב-JS לפי הצבע של מי שמחובר) */
   --theme-main: #2E5A44;
   --theme-dark: #214232;
   --theme-soft: #E3EDE7;
@@ -17,23 +17,32 @@
   --ok: #256D4B;
   --ok-soft: #DFF1E8;
 
-  /* צבעי פתקי ממו למקרר */
+  /* צבעים אישיים של תומר ומיטב (מתעדכנים אוטומטית מה-DB) */
+  --tomer-color: #2E5A44;
+  --tomer-dark: #214232;
+  --tomer-soft: #E3EDE7;
+  --tomer-tint: rgba(46, 90, 68, 0.08);
+
+  --meitav-color: #7A4988;
+  --meitav-dark: #5A3365;
+  --meitav-soft: #F1E8F4;
+  --meitav-tint: rgba(122, 73, 136, 0.08);
+
+  /* צבעי פתקי ממו */
   --note-yellow: #FFF7D6;
   --note-mint: #E4F3EC;
   --note-peach: #FDECE4;
 
-  /* טיפוגרפיה והצללות */
-  --font-sans: 'Heebo', system-ui, -apple-system, sans-serif;
-  --font-serif: 'Frank Ruhl Libre', Georgia, serif;
-  --font-hand: 'Amatic SC', cursive;
+  /* טיפוגרפיה אחידה וקריאה — Assistant בכל האפליקציה */
+  --font-sans: 'Assistant', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Assistant', system-ui, -apple-system, sans-serif;
+  --font-hand: 'Assistant', system-ui, -apple-system, sans-serif;
   --shadow-paper: 0 4px 18px rgba(35, 31, 32, 0.05);
   --shadow-polaroid: 0 10px 24px rgba(35, 31, 32, 0.11);
   --radius-card: 18px;
 }
 
-/* מצב מרחב טיול (מחליף אוטומטית את צבעי הכותרת והכפתורים לטרקוטה) */
+/* מצב מרחב טיול — שומר על צבע הכפתורים האישי של המשתמש המחובר */
 body.space-trip {
-  --theme-main: #B85032;
-  --theme-dark: #8E3B23;
-  --theme-soft: #F8E7E1;
+  --bg-linen: #F7F0E8;
 }
