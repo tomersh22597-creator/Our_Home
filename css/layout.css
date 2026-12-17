@@ -106,7 +106,16 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 
 /* בורר מרחבים */
-.spaces-bar { display: flex; align-items: center; gap: 10px; margin-top: 14px; overflow-x: auto; scrollbar-width: none; }
+.spaces-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.spaces-bar::-webkit-scrollbar { display: none; }
 .spaces-label { font-size: 13px; color: rgba(250, 247, 242, 0.8); white-space: nowrap; }
 .spaces-list { display: flex; gap: 8px; }
 .space-chip {
@@ -123,8 +132,17 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .space-chip.on { background: var(--bg-paper); color: var(--theme-main); border-color: var(--bg-paper); }
 
-/* סרגל טאבים */
-.main-tabs { display: flex; gap: 4px; margin-top: 14px; overflow-x: auto; scrollbar-width: none; }
+/* סרגל טאבים עם החלקה חלקה */
+.main-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+.main-tabs::-webkit-scrollbar { display: none; }
 .main-tabs button {
   background: none;
   border: 0;
@@ -136,10 +154,43 @@ h1, h2, h3, h4, p { margin: 0; }
   padding: 12px 14px;
   cursor: pointer;
   white-space: nowrap;
+  transition: color 0.18s ease, border-color 0.18s ease;
 }
-.main-tabs button.on { color: #FFFDF9; border-bottom-color: var(--accent-amber); font-weight: 700; }
+.main-tabs button.on {
+  color: #FFFDF9;
+  border-bottom-color: var(--accent-amber);
+  font-weight: 700;
+}
 
-.main-content { padding: 22px 0 72px; }
+/* גלילה אופקית חיה (Swipe Carousel) בין הטאבים באייפון ובמחשב */
+.wrap.main-content {
+  padding: 0;
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.wrap.main-content::-webkit-scrollbar { display: none; }
+
+.wrap.main-content > .view {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+  padding: 22px 18px 72px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* מונע שטח ריק בתחתית העמוד מטאבים ארוכים יותר בזמן שנמצאים בטאב קצר */
+.wrap.main-content > .view:not(.is-active) {
+  max-height: 75vh;
+  overflow: hidden;
+}
+
 .cols-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
 
@@ -147,21 +198,3 @@ h1, h2, h3, h4, p { margin: 0; }
   .cols-2 { grid-template-columns: 1fr; }
   .header-title { font-size: 26px; }
 }
-
-/* אנימציית מעבר חלקה בהחלקה (Swipe) בין טאבים */
-.main-content {
-  overflow-x: hidden;
-}
-
-@keyframes slideFromLeft {
-  from { opacity: 0.35; transform: translateX(-22px); }
-  to   { opacity: 1;    transform: translateX(0); }
-}
-
-@keyframes slideFromRight {
-  from { opacity: 0.35; transform: translateX(22px); }
-  to   { opacity: 1;    transform: translateX(0); }
-}
-
-.view.slide-from-left  { animation: slideFromLeft  0.18s ease-out; }
-.view.slide-from-right { animation: slideFromRight 0.18s ease-out; }

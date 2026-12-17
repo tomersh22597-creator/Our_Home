@@ -12,35 +12,127 @@ import { renderSurprises } from './ui/surprisesView.js';
 
 const TAB_ORDER = ['overview', 'money', 'shop', 'tasks', 'trips', 'surprises'];
 let popupsCheckedOnce = false;
+let isProgrammaticScroll = false;
+let scrollEndTimer = null;
+
+const mainTrack = () => document.querySelector('.wrap.main-content');
 
 /**
- * מעבר מרכזי בין טאבים (מלחיצה או מהחלקה) כולל מרכוז בסרגל העליון ואנימציה.
+ * מדגיש את הטאב הפעיל בסרגל העליון וממרכז אותו בגלילה חלקה.
  */
-function switchTab(nextTab, slideDir = null) {
-  if (!TAB_ORDER.includes(nextTab)) return;
-  modal.closeModal();
-  if (nextTab === state.activeTab) return;
-
-  state.activeTab = nextTab;
-  renderApp();
-
-  const activeBtn = document.querySelector(`.main-tabs button[data-id="${nextTab}"]`);
+function syncTabBarUI(tabId) {
+  document.querySelectorAll('.main-tabs button').forEach(btn => {
+    btn.classList.toggle('on', btn.dataset.id === tabId);
+  });
+  const activeBtn = document.querySelector(`.main-tabs button[data-id="${tabId}"]`);
   if (activeBtn) {
     activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-  }
-
-  if (slideDir) {
-    const viewEl = document.getElementById(`view-${nextTab}`);
-    if (viewEl) {
-      viewEl.classList.remove('slide-from-left', 'slide-from-right');
-      void viewEl.offsetWidth;
-      viewEl.classList.add(slideDir === 'left' ? 'slide-from-left' : 'slide-from-right');
-    }
   }
 }
 
 /**
- * רינדור מרכזי של הכותרת, המרחבים והטאב הפעיל.
+ * משאיר את כל הטאבים גלויים על המסילה ומסמן איזה מהם פתוח לגובה מלא.
+ */
+function syncActiveViewClass(tabId) {
+  document.querySelectorAll('.wrap.main-content > .view').forEach(sec => {
+    sec.hidden = false;
+    sec.classList.toggle('is-active', sec.id === `view-${tabId}`);
+  });
+}
+
+/**
+ * מסיט את מסילת התוכן לטאב המבוקש (עובד תקין ב-RTL בכל הדפדפנים וב-iOS).
+ */
+function scrollTrackToTab(tabId, smooth = true) {
+  const track = mainTrack();
+  const target = document.getElementById(`view-${tabId}`);
+  if (!track || !target) return;
+
+  isProgrammaticScroll = true;
+  clearTimeout(scrollEndTimer);
+
+  const trackRect = track.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const nextLeft = track.scrollLeft + (targetRect.left - trackRect.left);
+
+  track.scrollTo({ left: nextLeft, behavior: smooth ? 'smooth' : 'auto' });
+
+  scrollEndTimer = setTimeout(() => {
+    isProgrammaticScroll = false;
+    syncActiveViewClass(state.activeTab);
+  }, smooth ? 450 : 60);
+}
+
+/**
+ * מעבר טאב מלחיצה על כפתור או התראה.
+ */
+function switchTab(nextTab) {
+  if (!TAB_ORDER.includes(nextTab)) return;
+  modal.closeModal();
+  state.activeTab = nextTab;
+  syncTabBarUI(nextTab);
+  syncActiveViewClass(nextTab);
+  scrollTrackToTab(nextTab, true);
+}
+
+/**
+ * האזנה לגלילה האופקית החיה במסילה וסנכרון מיידי של סרגל הטאבים העליון.
+ */
+function setupCarouselSwipe() {
+  const track = mainTrack();
+  if (!track) return;
+
+  let rafId = null;
+
+  const getClosestTab = () => {
+    const trackLeft = track.getBoundingClientRect().left;
+    let closestTab = state.activeTab;
+    let minDist = Infinity;
+
+    TAB_ORDER.forEach(tabId => {
+      const sec = document.getElementById(`view-${tabId}`);
+      if (!sec) return;
+      const dist = Math.abs(sec.getBoundingClientRect().left - trackLeft);
+      if (dist < minDist) {
+        minDist = dist;
+        closestTab = tabId;
+      }
+    });
+    return closestTab;
+  };
+
+  track.addEventListener('scroll', () => {
+    if (isProgrammaticScroll) return;
+
+    if (!rafId) {
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const nextTab = getClosestTab();
+        if (nextTab !== state.activeTab) {
+          state.activeTab = nextTab;
+          syncTabBarUI(nextTab);
+        }
+      });
+    }
+
+    clearTimeout(scrollEndTimer);
+    scrollEndTimer = setTimeout(() => {
+      const settledTab = getClosestTab();
+      state.activeTab = settledTab;
+      syncTabBarUI(settledTab);
+      syncActiveViewClass(settledTab);
+    }, 140);
+  }, { passive: true });
+
+  window.addEventListener('resize', () => {
+    if (!document.getElementById('app-shell').hidden) {
+      scrollTrackToTab(state.activeTab, false);
+    }
+  });
+}
+
+/**
+ * רינדור מרכזי של הכותרת, המרחבים וכל 6 התצוגות שעל המסילה.
  */
 function renderApp() {
   applyUserColors();
@@ -65,23 +157,16 @@ function renderApp() {
     </button>
   `).join('');
 
-  // סימון טאב פעיל והצגת התצוגה המתאימה
-  document.querySelectorAll('.main-tabs button').forEach(btn => {
-    btn.classList.toggle('on', btn.dataset.id === state.activeTab);
-  });
-  document.querySelectorAll('.view').forEach(sec => {
-    sec.hidden = sec.id !== `view-${state.activeTab}`;
-  });
+  syncTabBarUI(state.activeTab);
+  syncActiveViewClass(state.activeTab);
 
-  const viewMap = {
-    overview: renderOverview,
-    money: renderMoney,
-    shop: renderShop,
-    tasks: renderTasks,
-    trips: renderTrips,
-    surprises: renderSurprises
-  };
-  viewMap[state.activeTab]();
+  // רינדור כל התצוגות כדי שהטאב השכן יופיע מיד תוך כדי גרירה
+  renderOverview();
+  renderMoney();
+  renderShop();
+  renderTasks();
+  renderTrips();
+  renderSurprises();
 }
 
 /**
@@ -126,8 +211,8 @@ async function handleAction(action, id, dataset) {
       return renderApp();
     case 'switch-space-money':
       state.activeSpaceId = id;
-      state.activeTab = 'money';
-      return renderApp();
+      renderApp();
+      return switchTab('money');
     case 'logout':
       await signOut();
       window.location.reload();
@@ -284,6 +369,8 @@ async function bootstrap() {
   document.getElementById('auth-screen').hidden = true;
   document.getElementById('app-shell').hidden = false;
   renderApp();
+  setupCarouselSwipe();
+  scrollTrackToTab(state.activeTab, false);
   checkPendingPopups();
 
   // חיבור לסנכרון חי בין המכשירים (מוגן מפני דריסה בזמן לחיצות מהירות)
@@ -324,41 +411,5 @@ document.getElementById('photo-file').addEventListener('change', async e => {
   renderApp();
   modal.showToast('תמונת הפולארויד עודכנה לשניכם!');
 });
-
-// מעבר בין טאבים בהחלקה אופקית (Swipe) במובייל — מותאם ל-RTL ול-iOS
-let swipeStart = null;
-
-document.addEventListener('touchstart', e => {
-  if (e.touches.length !== 1) return;
-  if (document.getElementById('app-shell').hidden) return;
-  if (!document.getElementById('modal').hidden) return;
-  if (e.target.closest('input, textarea, select, .spaces-bar, .main-tabs')) return;
-
-  const t = e.touches[0];
-  if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
-
-  swipeStart = { x: t.clientX, y: t.clientY, time: Date.now() };
-}, { passive: true });
-
-document.addEventListener('touchend', e => {
-  if (!swipeStart) return;
-  const t = e.changedTouches[0];
-  const dx = t.clientX - swipeStart.x;
-  const dy = t.clientY - swipeStart.y;
-  const dt = Date.now() - swipeStart.time;
-  swipeStart = null;
-
-  if (dt > 600 || Math.abs(dx) < 65 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
-
-  const idx = TAB_ORDER.indexOf(state.activeTab);
-  if (idx === -1) return;
-
-  // ב-RTL החלקה ימינה (dx > 0) מושכת את הטאב הבא משמאל
-  const step = dx > 0 ? 1 : -1;
-  const nextIdx = idx + step;
-  if (nextIdx < 0 || nextIdx >= TAB_ORDER.length) return;
-
-  switchTab(TAB_ORDER[nextIdx], dx > 0 ? 'left' : 'right');
-}, { passive: true });
 
 bootstrap();
