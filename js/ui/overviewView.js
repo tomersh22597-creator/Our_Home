@@ -1,19 +1,18 @@
 import { USER_COLOR_PALETTE, state, getActiveSpace, getHomeSpace, personName } from '../state.js';
-import { esc, formatMoney, formatShortDate, calcNetTomer, getDebtSummary, buildReminders, todayISO } from '../utils.js';
+import { esc, num, formatMoney, formatShortDate, calcNetTomer, getDebtSummary, buildReminders, todayISO } from '../utils.js';
 
-function renderPolaroidCard(role, netTomer) {
+let openColorPickerRole = null;
+
+function renderPolaroidCard(role, netTomer, paidTotal, label) {
   const personalBalance = role === 'tomer' ? netTomer : -netTomer;
   const mood = personalBalance > 0.5 ? 'happy' : personalBalance < -0.5 ? 'sad' : 'even';
   const emoji = mood === 'happy' ? '😎' : mood === 'sad' ? '😅' : '🤝';
-  const caption = mood === 'happy'
-    ? `בפלוס ${formatMoney(personalBalance)} ✨`
-    : mood === 'sad'
-      ? `חייב/ת ${formatMoney(Math.abs(personalBalance))} 💸`
-      : 'מאוזנים על השקל!';
+  const caption = `${label}: ${formatMoney(paidTotal)}`;
 
   const photoUrl = state.avatars[role];
   const initial = role === 'tomer' ? 'ת' : 'מ';
   const currentHex = (state.userColors[role] || '').toLowerCase();
+  const isPickerOpen = openColorPickerRole === role;
 
   return `
     <article class="polaroid ${role === 'tomer' ? 'left' : 'right'} ${mood}" data-role="${role}">
@@ -24,23 +23,31 @@ function renderPolaroidCard(role, netTomer) {
       </div>
       <div class="polaroid-name">${personName(role)}</div>
       <div class="polaroid-handwriting">${caption}</div>
-      <button class="photo-upload-link" data-action="upload-photo" data-id="${role}">
-        ${photoUrl ? 'החלפת תמונה 📸' : 'העלאת תמונת פנים 📸'}
-      </button>
-      <div class="color-picker-row" role="group" aria-label="בחירת צבע אישי ל${personName(role)}">
-        ${USER_COLOR_PALETTE.map(c => `
-          <button
-            type="button"
-            class="color-dot ${c.hex.toLowerCase() === currentHex ? 'on' : ''}"
-            style="background:${c.hex}"
-            title="${esc(c.name)}"
-            aria-label="${esc(c.name)}"
-            data-action="set-user-color"
-            data-id="${role}"
-            data-color="${c.hex}"
-          ></button>
-        `).join('')}
+      <div class="polaroid-actions">
+        <button type="button" class="photo-upload-link" data-action="upload-photo" data-id="${role}">
+          📸 תמונה
+        </button>
+        <span class="polaroid-sep" aria-hidden="true">·</span>
+        <button type="button" class="photo-upload-link color-toggle-btn" data-role="${role}" aria-expanded="${isPickerOpen}">
+          🎨 צבע
+        </button>
       </div>
+      ${isPickerOpen ? `
+        <div class="color-picker-row" role="group" aria-label="בחירת צבע אישי ל${personName(role)}">
+          ${USER_COLOR_PALETTE.map(c => `
+            <button
+              type="button"
+              class="color-dot ${c.hex.toLowerCase() === currentHex ? 'on' : ''}"
+              style="background:${c.hex}"
+              title="${esc(c.name)}"
+              aria-label="${esc(c.name)}"
+              data-action="set-user-color"
+              data-id="${role}"
+              data-color="${c.hex}"
+            ></button>
+          `).join('')}
+        </div>
+      ` : ''}
     </article>
   `;
 }
@@ -50,14 +57,19 @@ export function renderOverview() {
   const home = getHomeSpace();
   if (!activeSpace) return;
 
-  const openExpenses = state.expenses.filter(e => e.space_id === activeSpace.id && !e.period_id);
+  const allSpaceExpenses = state.expenses.filter(e => e.space_id === activeSpace.id);
+  const openExpenses = allSpaceExpenses.filter(e => !e.period_id);
   const netTomer = calcNetTomer(openExpenses);
   const debt = getDebtSummary(netTomer);
 
   const currentMonth = todayISO().slice(0, 7);
-  const monthSpent = openExpenses
-    .filter(e => (e.expense_date || '').startsWith(currentMonth))
-    .reduce((sum, e) => sum + Number(e.amount_ils || 0), 0);
+  const monthExpenses = allSpaceExpenses.filter(e => (e.expense_date || '').startsWith(currentMonth));
+  const monthSpent = monthExpenses.reduce((sum, e) => sum + num(e.amount_ils), 0);
+
+  const cardSourceExpenses = activeSpace.is_home ? monthExpenses : allSpaceExpenses;
+  const paidByTomer = cardSourceExpenses.filter(e => e.paid_by === 'tomer').reduce((s, e) => s + num(e.amount_ils), 0);
+  const paidByMeitav = cardSourceExpenses.filter(e => e.paid_by === 'meitav').reduce((s, e) => s + num(e.amount_ils), 0);
+  const cardLabel = activeSpace.is_home ? 'החודש' : 'בטיול';
 
   const openTasks = state.tasksAndBills.filter(t => !t.is_done);
   const openShopCount = state.shoppingItems.filter(s => !s.is_checked).length;
@@ -68,17 +80,17 @@ export function renderOverview() {
     ? `${personName(debt.debtor)} צריך/ה להעביר ${formatMoney(debt.amount)} ל${personName(debt.creditor)}`
     : 'אתם מאוזנים לגמרי! אין חוב פתוח.';
 
-  document.getElementById('view-overview').innerHTML = `
+  const viewEl = document.getElementById('view-overview');
+  viewEl.innerHTML = `
     <div class="polaroids-stage">
-      ${renderPolaroidCard('tomer', netTomer)}
-      ${renderPolaroidCard('meitav', netTomer)}
+      ${renderPolaroidCard('tomer', netTomer, paidByTomer, cardLabel)}
+      ${renderPolaroidCard('meitav', netTomer, paidByMeitav, cardLabel)}
     </div>
 
     <div class="card hero-card">
       <div>
         <p class="eyebrow" style="color:var(--muted)">מרחב פעיל: ${esc(activeSpace.icon)} ${esc(activeSpace.name)}</p>
         <h2>${esc(balanceHeadline)}</h2>
-        <p class="muted">כל הוצאה מתעדכנת בזמן אמת בין המכשירים של שניכם.</p>
       </div>
       <div class="hero-actions">
         <button class="btn btn-primary" data-action="add-expense">+ הוצאה חדשה</button>
@@ -120,4 +132,18 @@ export function renderOverview() {
       </div>
     </div>
   `;
+
+  viewEl.querySelectorAll('.color-toggle-btn').forEach(btn => {
+    btn.onclick = () => {
+      const r = btn.dataset.role;
+      openColorPickerRole = openColorPickerRole === r ? null : r;
+      renderOverview();
+    };
+  });
+
+  viewEl.querySelectorAll('.color-dot').forEach(dot => {
+    dot.addEventListener('click', () => {
+      openColorPickerRole = null;
+    });
+  });
 }

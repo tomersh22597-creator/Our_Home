@@ -368,3 +368,22 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--theme-soft)
   color: var(--muted);
   font-weight: 600;
 }
+
+.polaroid-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.polaroid-actions .photo-upload-link {
+  margin-top: 0;
+  text-decoration: none;
+  padding: 2px 4px;
+}
+.polaroid-sep {
+  color: var(--line);
+  font-weight: 700;
+}
+.polaroid[data-role="tomer"].sad .polaroid-handwriting { color: var(--tomer-color); }
+.polaroid[data-role="meitav"].sad .polaroid-handwriting { color: var(--meitav-color); }
