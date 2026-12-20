@@ -323,3 +323,71 @@
   padding: 0 18px 10px;
   border-top: 1px dashed var(--line);
 }
+
+/* כותרת ובורר חודשים בכרטיס התפלגות הקטגוריות בסקירה */
+.cat-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.month-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg-linen);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 4px;
+}
+.month-nav-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--bg-paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+  box-shadow: 0 1px 3px rgba(35, 31, 32, 0.08);
+}
+.month-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+  box-shadow: none;
+}
+.month-nav-label {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  padding: 0 8px;
+  min-width: 96px;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* הצגת אחוזים בצורה נקייה לצד הסכום בגרף הקטגוריות */
+.cat-track i { min-width: 4px; }
+.cat-val {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+.cat-pct {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}

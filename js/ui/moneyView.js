@@ -1,4 +1,3 @@
-import { EXPENSE_CATEGORIES } from '../config.js';
 import { state, getActiveSpace, personName } from '../state.js';
 import { esc, num, round2, formatMoney, formatShortDate, calcNetTomer, getDebtSummary } from '../utils.js';
 
@@ -15,12 +14,6 @@ export function renderMoney() {
   const debt = getDebtSummary(netTomer);
 
   const totalDisplayed = displayedExpenses.reduce((s, e) => s + num(e.amount_ils), 0);
-  const byCat = EXPENSE_CATEGORIES.map(cat => ({
-    cat,
-    sum: displayedExpenses.filter(e => e.category === cat).reduce((s, e) => s + num(e.amount_ils), 0)
-  })).filter(x => x.sum > 0).sort((a, b) => b.sum - a.sum);
-  const maxCat = byCat[0]?.sum || 1;
-
   const spacePeriods = state.periods.filter(p => p.space_id === space.id);
 
   document.getElementById('view-money').innerHTML = `
@@ -37,45 +30,30 @@ export function renderMoney() {
       </div>
     </div>
 
-    <div class="cols-2">
-      <div class="card">
-        <h3>התפלגות לפי קטגוריות</h3>
-        ${byCat.length
-          ? byCat.map(x => `
-              <div class="cat-bar">
-                <span>${esc(x.cat)}</span>
-                <div class="cat-track"><i style="width:${((x.sum / maxCat) * 100).toFixed(1)}%"></i></div>
-                <b>${formatMoney(x.sum)}</b>
+    <div class="card">
+      <h3>${isArchivedTrip ? `כל הוצאות הטיול (${displayedExpenses.length})` : `הוצאות פתוחות (${displayedExpenses.length})`}</h3>
+      ${displayedExpenses.length
+        ? displayedExpenses.map(e => `
+            <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
+              <div class="row-main">
+                <strong>${esc(e.title)}</strong>
+                <small>
+                  <span class="payer-pill paid-by-${esc(e.paid_by)}">שילם/ה ${personName(e.paid_by)}</span>
+                  ${esc(e.category)} · ${formatShortDate(e.expense_date)} · תומר ${round2(e.split_tomer_pct)}%
+                </small>
+                ${e.fx_pending ? '<span class="tag warn" style="align-self:flex-start;margin-top:3px">ממתין להמרה לש״ח</span>' : ''}
               </div>
-            `).join('')
-          : '<p class="muted">אין נתונים להצגה עדיין.</p>'}
-      </div>
-
-      <div class="card">
-        <h3>${isArchivedTrip ? `כל הוצאות הטיול (${displayedExpenses.length})` : `הוצאות פתוחות (${displayedExpenses.length})`}</h3>
-        ${displayedExpenses.length
-          ? displayedExpenses.map(e => `
-              <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
-                <div class="row-main">
-                  <strong>${esc(e.title)}</strong>
-                  <small>
-                    <span class="payer-pill paid-by-${esc(e.paid_by)}">שילם/ה ${personName(e.paid_by)}</span>
-                    ${esc(e.category)} · ${formatShortDate(e.expense_date)} · תומר ${round2(e.split_tomer_pct)}%
-                  </small>
-                  ${e.fx_pending ? '<span class="tag warn" style="align-self:flex-start;margin-top:3px">ממתין להמרה לש״ח</span>' : ''}
-                </div>
-                <div class="row-end">
-                  <b>${formatMoney(e.amount_ils)}</b>
-                  ${e.currency !== 'ILS' ? `<small class="muted">מקור: ${formatMoney(e.amount_original, e.currency)}</small>` : ''}
-                  <div class="mini-links">
-                    <button data-action="edit-expense" data-id="${e.id}">עריכה</button>
-                    <button class="del" data-action="delete-row" data-table="expenses" data-id="${e.id}">מחיקה</button>
-                  </div>
+              <div class="row-end">
+                <b>${formatMoney(e.amount_ils)}</b>
+                ${e.currency !== 'ILS' ? `<small class="muted">מקור: ${formatMoney(e.amount_original, e.currency)}</small>` : ''}
+                <div class="mini-links">
+                  <button data-action="edit-expense" data-id="${e.id}">עריכה</button>
+                  <button class="del" data-action="delete-row" data-table="expenses" data-id="${e.id}">מחיקה</button>
                 </div>
               </div>
-            `).join('')
-          : '<p class="muted">אין הוצאות פתוחות במחזור זה.</p>'}
-      </div>
+            </div>
+          `).join('')
+        : '<p class="muted">אין הוצאות פתוחות במחזור זה.</p>'}
     </div>
 
     ${spacePeriods.length ? `

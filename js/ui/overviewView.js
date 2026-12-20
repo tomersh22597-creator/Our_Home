@@ -1,7 +1,20 @@
+import { EXPENSE_CATEGORIES } from '../config.js';
 import { USER_COLOR_PALETTE, state, getActiveSpace, getHomeSpace, personName } from '../state.js';
 import { esc, num, formatMoney, formatShortDate, calcNetTomer, getDebtSummary, buildReminders, todayISO } from '../utils.js';
 
 let openColorPickerRole = null;
+let selectedCategoryMonth = null; // פורמט YYYY-MM
+
+function shiftMonth(ym, delta) {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatMonthLabel(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
+}
 
 function renderPolaroidCard(role, netTomer, paidTotal, label) {
   const personalBalance = role === 'tomer' ? netTomer : -netTomer;
@@ -63,6 +76,17 @@ export function renderOverview() {
   const debt = getDebtSummary(netTomer);
 
   const currentMonth = todayISO().slice(0, 7);
+  if (!selectedCategoryMonth) selectedCategoryMonth = currentMonth;
+
+  // חודש מקסימלי שניתן לדפדף אליו (החודש הנוכחי או חודש עתידי אם קיימת בו הוצאה)
+  const latestExpenseMonth = allSpaceExpenses
+    .map(e => (e.expense_date || '').slice(0, 7))
+    .filter(Boolean)
+    .sort()
+    .pop();
+  const maxMonth = latestExpenseMonth && latestExpenseMonth > currentMonth ? latestExpenseMonth : currentMonth;
+  if (selectedCategoryMonth > maxMonth) selectedCategoryMonth = maxMonth;
+
   const monthExpenses = allSpaceExpenses.filter(e => (e.expense_date || '').startsWith(currentMonth));
   const monthSpent = monthExpenses.reduce((sum, e) => sum + num(e.amount_ils), 0);
 
@@ -70,6 +94,18 @@ export function renderOverview() {
   const paidByTomer = cardSourceExpenses.filter(e => e.paid_by === 'tomer').reduce((s, e) => s + num(e.amount_ils), 0);
   const paidByMeitav = cardSourceExpenses.filter(e => e.paid_by === 'meitav').reduce((s, e) => s + num(e.amount_ils), 0);
   const cardLabel = activeSpace.is_home ? 'החודש' : 'בטיול';
+
+  // התפלגות קטגוריות: לפי החודש הנבחר בבית, או כלל הוצאות הטיול במרחב טיול
+  const catSourceExpenses = activeSpace.is_home
+    ? allSpaceExpenses.filter(e => (e.expense_date || '').startsWith(selectedCategoryMonth))
+    : allSpaceExpenses;
+  const catTotal = catSourceExpenses.reduce((s, e) => s + num(e.amount_ils), 0);
+  const byCat = EXPENSE_CATEGORIES.map(cat => ({
+    cat,
+    sum: catSourceExpenses.filter(e => e.category === cat).reduce((s, e) => s + num(e.amount_ils), 0)
+  })).filter(x => x.sum > 0).sort((a, b) => b.sum - a.sum);
+  const maxCat = byCat[0]?.sum || 1;
+  const canGoNext = selectedCategoryMonth < maxMonth;
 
   const openTasks = state.tasksAndBills.filter(t => !t.is_done);
   const openShopCount = state.shoppingItems.filter(s => !s.is_checked).length;
@@ -103,6 +139,47 @@ export function renderOverview() {
       <div class="stat-box"><span>ברשימת הקניות</span><strong>${openShopCount}</strong><small>פריטים לקנות בסופר</small></div>
       <div class="stat-box"><span>משימות וחשבונות</span><strong>${openTasks.length}</strong><small>ממתינים לביצוע</small></div>
       <div class="stat-box"><span>מרחבי טיולים</span><strong>${activeTripsCount}</strong><small>${home ? 'הבית + טיולים' : ''}</small></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="cat-card-head">
+        <div>
+          <h3 style="margin-bottom:2px">התפלגות לפי קטגוריות</h3>
+          <small class="muted">
+            ${activeSpace.is_home ? formatMonthLabel(selectedCategoryMonth) : 'סה״כ בטיול'} · ${formatMoney(catTotal)} (${catSourceExpenses.length} הוצאות)
+          </small>
+        </div>
+        ${activeSpace.is_home ? `
+          <div class="month-nav" role="group" aria-label="מעבר בין חודשים">
+            <button type="button" class="month-nav-btn" id="cat-month-prev" aria-label="חודש קודם" title="חודש קודם">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
+            </button>
+            <button type="button" class="month-nav-label" id="cat-month-reset" title="חזרה לחודש הנוכחי">${formatMonthLabel(selectedCategoryMonth)}</button>
+            <button type="button" class="month-nav-btn" id="cat-month-next" aria-label="חודש הבא" title="חודש הבא" ${canGoNext ? '' : 'disabled'}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"/></svg>
+            </button>
+          </div>
+
+        ` : ''}
+      </div>
+
+            ${byCat.length
+        ? byCat.map(x => {
+            const rawPct = catTotal > 0 ? (x.sum / catTotal) * 100 : 0;
+            const pctLabel = rawPct > 0 && rawPct < 1 ? '<1%' : `${Math.round(rawPct)}%`;
+            return `
+              <div class="cat-bar">
+                <span>${esc(x.cat)}</span>
+                <div class="cat-track"><i style="width:${rawPct.toFixed(1)}%"></i></div>
+                <div class="cat-val">
+                  <b>${formatMoney(x.sum)}</b>
+                  <small class="cat-pct">${pctLabel}</small>
+                </div>
+              </div>
+            `;
+          }).join('')
+        : `<p class="muted" style="margin-top:8px">אין הוצאות רשומות ${activeSpace.is_home ? `ב${formatMonthLabel(selectedCategoryMonth)}` : 'במרחב זה'}.</p>`}
+
     </div>
 
     <div class="cols-2">
@@ -146,4 +223,32 @@ export function renderOverview() {
       openColorPickerRole = null;
     });
   });
+
+  const prevBtn = document.getElementById('cat-month-prev');
+  if (prevBtn) {
+    prevBtn.onclick = () => {
+      selectedCategoryMonth = shiftMonth(selectedCategoryMonth, -1);
+      renderOverview();
+    };
+  }
+
+  const nextBtn = document.getElementById('cat-month-next');
+  if (nextBtn) {
+    nextBtn.onclick = () => {
+      if (selectedCategoryMonth < maxMonth) {
+        selectedCategoryMonth = shiftMonth(selectedCategoryMonth, 1);
+        renderOverview();
+      }
+    };
+  }
+
+  const resetBtn = document.getElementById('cat-month-reset');
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      if (selectedCategoryMonth !== currentMonth) {
+        selectedCategoryMonth = currentMonth;
+        renderOverview();
+      }
+    };
+  }
 }
