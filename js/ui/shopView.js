@@ -2,27 +2,67 @@ import { SHOP_DEPARTMENTS } from '../config.js';
 import { state, personName } from '../state.js';
 import { esc } from '../utils.js';
 
+let cartExpanded = false;
+let prevAllChecked = false;
+
+function renderShopRow(item, showDepartment = false) {
+  return `
+    <div class="list-row shop-item-row ${item.is_checked ? 'is-checked' : ''}" data-action="toggle-shop" data-id="${item.id}">
+      <div class="shop-item-main">
+        <input type="checkbox" ${item.is_checked ? 'checked' : ''} tabindex="-1">
+        <div class="row-main">
+          <strong>${esc(item.title)} ${item.qty && item.qty !== '1' ? `(${esc(item.qty)})` : ''}</strong>
+          <small>${showDepartment ? `${esc(item.department || 'אחר')} · ` : ''}הוסיף/ה ${personName(item.added_by)}</small>
+        </div>
+      </div>
+      <button type="button" class="btn btn-ghost" data-action="delete-row" data-table="shopping_items" data-id="${item.id}" style="padding:6px 10px" aria-label="מחק פריט">✕</button>
+    </div>
+  `;
+}
+
 export function renderShop() {
   const items = state.shoppingItems || [];
   const frequents = state.frequentProducts || [];
 
-  const checkedCount = items.filter(i => i.is_checked).length;
-  const allChecked = items.length > 0 && checkedCount === items.length;
+  const uncheckedItems = items.filter(i => !i.is_checked);
+  const checkedItems = items.filter(i => i.is_checked);
+  const allChecked = items.length > 0 && uncheckedItems.length === 0;
 
+  // פתיחה אוטומטית של העגלה אם כל הפריטים סומנו (למשל אחרי "בחר הכל") כדי שיהיה נוח להסיר מה שלא נרכש
+  if (checkedItems.length === 0) {
+    cartExpanded = false;
+  } else if (allChecked && !prevAllChecked) {
+    cartExpanded = true;
+  }
+  prevAllChecked = allChecked;
+
+  // חלוקת הפריטים שנותרו לקנייה בלבד לפי מחלקות
   const grouped = SHOP_DEPARTMENTS.map(dept => ({
     dept,
-    list: items.filter(i => (i.department || 'אחר') === dept)
+    list: uncheckedItems.filter(i => (i.department || 'אחר') === dept)
   })).filter(g => g.list.length > 0);
 
-  const extraItems = items.filter(i => !SHOP_DEPARTMENTS.includes(i.department || 'אחר'));
+  const extraItems = uncheckedItems.filter(i => !SHOP_DEPARTMENTS.includes(i.department || 'אחר'));
   if (extraItems.length) grouped.push({ dept: 'אחר', list: extraItems });
+
+  const headline = !items.length
+    ? 'רשימת הקניות ריקה'
+    : allChecked
+      ? 'כל המוצרים כבר בעגלה! 🎉'
+      : `נשארו ${uncheckedItems.length} מתוך ${items.length} פריטים לקנייה`;
+
+  const subline = !items.length
+    ? 'הוסיפו מוצרים למטה או בחרו מהמוצרים הקבועים.'
+    : allChecked
+      ? 'לחצו על מוצר כדי להחזיר אותו לרשימה, או סיימו קנייה להעברה להוצאה.'
+      : 'לחצו על מוצר בסופר — הוא יירד אוטומטית לתחתית העגלה.';
 
   document.getElementById('view-shop').innerHTML = `
     <div class="card hero-card">
       <div>
         <p class="eyebrow" style="color:var(--muted)">לוח המקרר המשותף 🛒</p>
-        <h2>${items.length ? `סומנו ${checkedCount} מתוך ${items.length} פריטים` : 'רשימת הקניות ריקה'}</h2>
-        <p class="muted">לחצו על שורת מוצר לסימון מהיר בסופר.</p>
+        <h2>${headline}</h2>
+        <p class="muted">${subline}</p>
       </div>
       <div class="hero-actions">
         ${items.length ? `
@@ -30,9 +70,9 @@ export function renderShop() {
             ${allChecked ? 'בטל בחירת הכל' : 'בחר הכל ✓'}
           </button>
         ` : ''}
-        ${checkedCount > 0 ? `
+        ${checkedItems.length > 0 ? `
           <button class="btn btn-primary" data-action="finish-shop">
-            סיימנו קנייה וניקוי (${checkedCount})
+            סיימנו קנייה וניקוי (${checkedItems.length})
           </button>
         ` : ''}
       </div>
@@ -72,20 +112,31 @@ export function renderShop() {
       ? grouped.map(g => `
           <div class="card" style="margin-bottom:12px">
             <h3 style="margin-bottom:8px">${esc(g.dept)} (${g.list.length})</h3>
-            ${g.list.map(item => `
-              <div class="list-row shop-item-row" data-action="toggle-shop" data-id="${item.id}" style="${item.is_checked ? 'opacity:0.55' : ''}">
-                <div style="display:flex;align-items:center;gap:12px;flex:1">
-                  <input type="checkbox" ${item.is_checked ? 'checked' : ''} tabindex="-1">
-                  <div class="row-main">
-                    <strong style="${item.is_checked ? 'text-decoration:line-through' : ''}">${esc(item.title)} ${item.qty && item.qty !== '1' ? `(${esc(item.qty)})` : ''}</strong>
-                    <small>הוסיף/ה ${personName(item.added_by)}</small>
-                  </div>
-                </div>
-                <button type="button" class="btn btn-ghost" data-action="delete-row" data-table="shopping_items" data-id="${item.id}" style="padding:6px 10px" aria-label="מחק פריט">✕</button>
-              </div>
-            `).join('')}
+            ${g.list.map(item => renderShopRow(item, false)).join('')}
           </div>
         `).join('')
-      : '<div class="empty-box">אין פריטים ברשימה כרגע. הוסיפו מוצרים למעלה!</div>'}
+      : (!items.length ? '<div class="empty-box">אין פריטים ברשימה כרגע. הוסיפו מוצרים למעלה!</div>' : '')}
+
+    ${checkedItems.length ? `
+      <div class="card shop-cart-card ${cartExpanded ? 'open' : ''}">
+        <button type="button" id="shop-cart-toggle" class="shop-cart-toggle" aria-expanded="${cartExpanded}">
+          <span class="shop-cart-title">✓ כבר בעגלה (${checkedItems.length})</span>
+          <span class="shop-cart-chevron" aria-hidden="true">${cartExpanded ? '▲' : '▼'}</span>
+        </button>
+        ${cartExpanded ? `
+          <div class="shop-cart-list">
+            ${checkedItems.map(item => renderShopRow(item, true)).join('')}
+          </div>
+        ` : ''}
+      </div>
+    ` : ''}
   `;
+
+  const toggleBtn = document.getElementById('shop-cart-toggle');
+  if (toggleBtn) {
+    toggleBtn.onclick = () => {
+      cartExpanded = !cartExpanded;
+      renderShop();
+    };
+  }
 }
