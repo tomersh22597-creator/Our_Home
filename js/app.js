@@ -18,15 +18,24 @@ let scrollEndTimer = null;
 const mainTrack = () => document.querySelector('.wrap.main-content');
 
 /**
- * מדגיש את הטאב הפעיל בסרגל העליון וממרכז אותו בגלילה חלקה.
+ * מדגיש את הטאב הפעיל בסרגל העליון וממרכז אותו אופקית בלבד (בלי להקפיץ גלילה אנכית).
  */
-function syncTabBarUI(tabId) {
-  document.querySelectorAll('.main-tabs button').forEach(btn => {
+function syncTabBarUI(tabId, centerTab = false) {
+  const tabsBar = document.querySelector('.main-tabs');
+  if (!tabsBar) return;
+
+  tabsBar.querySelectorAll('button').forEach(btn => {
     btn.classList.toggle('on', btn.dataset.id === tabId);
   });
-  const activeBtn = document.querySelector(`.main-tabs button[data-id="${tabId}"]`);
-  if (activeBtn) {
-    activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+
+  if (centerTab) {
+    const activeBtn = tabsBar.querySelector(`button[data-id="${tabId}"]`);
+    if (activeBtn) {
+      const barRect = tabsBar.getBoundingClientRect();
+      const btnRect = activeBtn.getBoundingClientRect();
+      const offset = (btnRect.left + btnRect.width / 2) - (barRect.left + barRect.width / 2);
+      tabsBar.scrollTo({ left: tabsBar.scrollLeft + offset, behavior: 'smooth' });
+    }
   }
 }
 
@@ -70,9 +79,19 @@ function switchTab(nextTab) {
   if (!TAB_ORDER.includes(nextTab)) return;
   modal.closeModal();
   state.activeTab = nextTab;
-  syncTabBarUI(nextTab);
+  syncTabBarUI(nextTab, true);
   syncActiveViewClass(nextTab);
   scrollTrackToTab(nextTab, true);
+}
+
+/**
+ * רינדור מהיר של רשימת הקניות תוך שמירת מיקום הגלילה המדויק בדף.
+ */
+function renderShopPreserveScroll() {
+  const y = window.scrollY;
+  renderShop();
+  renderOverview();
+  window.scrollTo(0, y);
 }
 
 /**
@@ -110,7 +129,7 @@ function setupCarouselSwipe() {
         const nextTab = getClosestTab();
         if (nextTab !== state.activeTab) {
           state.activeTab = nextTab;
-          syncTabBarUI(nextTab);
+          syncTabBarUI(nextTab, true);
         }
       });
     }
@@ -119,7 +138,7 @@ function setupCarouselSwipe() {
     scrollEndTimer = setTimeout(() => {
       const settledTab = getClosestTab();
       state.activeTab = settledTab;
-      syncTabBarUI(settledTab);
+      syncTabBarUI(settledTab, true);
       syncActiveViewClass(settledTab);
     }, 140);
   }, { passive: true });
@@ -245,9 +264,9 @@ async function handleAction(action, id, dataset) {
       return exportSpaceExpensesCSV(space.name, exps);
     }
     case 'toggle-shop':
-      return api.toggleShoppingItemOptimistic(id, renderApp);
+      return api.toggleShoppingItemOptimistic(id, renderShopPreserveScroll);
     case 'toggle-all-shop':
-      return api.toggleAllShoppingItemsOptimistic(dataset.target === '1', renderApp);
+      return api.toggleAllShoppingItemsOptimistic(dataset.target === '1', renderShopPreserveScroll);
     case 'finish-shop': {
       await api.clearCheckedShoppingItems();
       await api.loadAllData();
