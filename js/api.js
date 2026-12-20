@@ -2,7 +2,7 @@ import { supabase } from './supabaseClient.js';
 import { state, getHomeSpace } from './state.js';
 
 /**
- * טעינת כל נתוני האפליקציה מ-Supabase במקביל.
+ * טעינת כל נתוני הטבלאות מ-Supabase במקביל (ללא טעינה חוזרת של תמונות Storage).
  */
 export async function loadAllData() {
   const [
@@ -43,22 +43,20 @@ export async function loadAllData() {
     const home = getHomeSpace();
     if (home) state.activeSpaceId = home.id;
   }
-
-  await refreshAvatarUrls();
 }
 
 /**
- * שליפת קישורים חתומים לתמונות הפולארויד מתוך Supabase Storage.
+ * שליפת קישורים חתומים לתמונות הפולארויד במקביל (נקראת בכניסה ובהעלאת תמונה בלבד).
  */
 export async function refreshAvatarUrls() {
-  for (const role of ['tomer', 'meitav']) {
+  await Promise.all(['tomer', 'meitav'].map(async role => {
     const { data } = await supabase.storage
       .from('avatars')
       .createSignedUrl(`${role}.jpg`, 3600);
     if (data?.signedUrl) {
       state.avatars[role] = data.signedUrl;
     }
-  }
+  }));
 }
 
 export async function uploadPolaroidPhoto(role, blob) {
@@ -187,10 +185,14 @@ export function subscribeRealtime(onChangeCallback) {
 export const pendingShopLocks = new Set();
 export const pendingColorLocks = new Set();
 
+function formatSaveError(err, fallbackMsg) {
+  return err?.message?.includes('הרשאות') ? err.message : fallbackMsg;
+}
+
 /**
- * שמירת צבע אישי למשתמש עם עדכון מסך מיידי (Optimistic UI)
+ * שמירת צבע אישי למשתמש עם עדכון מסך מיידי (Optimistic UI).
  */
-export async function updateUserColorOptimistic(role, colorHex, renderCallback) {
+export async function updateUserColorOptimistic(role, colorHex, renderCallback, onError) {
   if (!['tomer', 'meitav'].includes(role) || !colorHex) return;
   const prevColor = state.userColors[role];
   if (prevColor === colorHex) return;
@@ -213,16 +215,16 @@ export async function updateUserColorOptimistic(role, colorHex, renderCallback) 
     console.error('Failed to save user color:', err);
     state.userColors[role] = prevColor;
     if (renderCallback) renderCallback();
-    alert('שגיאה בשמירת הצבע: ' + err.message);
+    if (onError) onError(formatSaveError(err, 'שגיאה בשמירת הצבע — בדקו חיבור לרשת'));
   } finally {
     setTimeout(() => pendingColorLocks.delete(role), 2000);
   }
 }
 
 /**
- * סימון/ביטול פריט בודד עם עדכון מסך מיידי (Optimistic UI)
+ * סימון/ביטול פריט בודד עם עדכון מסך מיידי (Optimistic UI).
  */
-export async function toggleShoppingItemOptimistic(id, renderCallback) {
+export async function toggleShoppingItemOptimistic(id, renderCallback, onError) {
   const item = state.shoppingItems.find(x => String(x.id) === String(id));
   if (!item) return;
 
@@ -238,23 +240,23 @@ export async function toggleShoppingItemOptimistic(id, renderCallback) {
     console.error('Failed to save shopping item toggle:', err);
     item.is_checked = !nextChecked;
     if (renderCallback) renderCallback();
-    alert('שגיאה בשמירת הסימון: ' + err.message);
+    if (onError) onError(formatSaveError(err, 'שגיאה בשמירת הסימון — בדקו חיבור לרשת'));
   } finally {
     setTimeout(() => pendingShopLocks.delete(String(id)), 2500);
   }
 }
 
 /**
- * בחירת כל הפריטים ברשימה (או ביטול בחירת כולם) בפעולה אחת
+ * בחירת כל הפריטים ברשימה (או ביטול בחירת כולם) בבקשת עדכון אחת בלבד ל-Supabase.
  */
-export async function toggleAllShoppingItemsOptimistic(targetChecked, renderCallback) {
-  const items = state.shoppingItems;
-  if (!items.length) return;
+export async function toggleAllShoppingItemsOptimistic(targetChecked, renderCallback, onError) {
+  const toUpdate = state.shoppingItems.filter(x => x.is_checked !== targetChecked);
+  if (!toUpdate.length) return;
 
-  const prevStates = new Map(items.map(x => [String(x.id), x.is_checked]));
-  const ids = items.map(x => x.id);
+  const prevStates = new Map(toUpdate.map(x => [String(x.id), x.is_checked]));
+  const ids = toUpdate.map(x => x.id);
 
-  items.forEach(x => {
+  toUpdate.forEach(x => {
     x.is_checked = targetChecked;
     pendingShopLocks.add(String(x.id));
   });
@@ -262,12 +264,20 @@ export async function toggleAllShoppingItemsOptimistic(targetChecked, renderCall
   if (renderCallback) renderCallback();
 
   try {
-    await Promise.all(ids.map(id => toggleShoppingItem(id, targetChecked)));
+    const { data, error } = await supabase
+      .from('shopping_items')
+      .update({ is_checked: targetChecked })
+      .in('id', ids)
+      .select('id');
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error('העדכון נחסם בהרשאות Supabase (0 שורות עודכנו בטבלת shopping_items)');
+    }
   } catch (err) {
     console.error('Failed to save toggle all shopping items:', err);
-    items.forEach(x => { x.is_checked = prevStates.get(String(x.id)); });
+    toUpdate.forEach(x => { x.is_checked = prevStates.get(String(x.id)); });
     if (renderCallback) renderCallback();
-    alert('שגיאה בשמירת הסימון: ' + err.message);
+    if (onError) onError(formatSaveError(err, 'שגיאה בשמירת הסימון — בדקו חיבור לרשת'));
   } finally {
     setTimeout(() => ids.forEach(id => pendingShopLocks.delete(String(id))), 2500);
   }

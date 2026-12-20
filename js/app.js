@@ -15,7 +15,41 @@ let popupsCheckedOnce = false;
 let isProgrammaticScroll = false;
 let scrollEndTimer = null;
 
+// ניהול Debounce ומניעת קריאות חופפות בסנכרון Realtime
+let realtimeTimer = null;
+let isRealtimeSyncing = false;
+let realtimePendingAgain = false;
+
 const mainTrack = () => document.querySelector('.wrap.main-content');
+const notifyError = msg => modal.showToast(msg, true);
+
+/**
+ * מתזמן רענון Realtime יחיד לאחר 300ms של שקט ומונע קריאות כפולות במקביל.
+ */
+function scheduleRealtimeSync() {
+  clearTimeout(realtimeTimer);
+  realtimeTimer = setTimeout(async () => {
+    if (api.pendingShopLocks?.size > 0 || api.pendingColorLocks?.size > 0) return;
+    if (isRealtimeSyncing) {
+      realtimePendingAgain = true;
+      return;
+    }
+
+    isRealtimeSyncing = true;
+    try {
+      await api.loadAllData();
+      renderApp();
+    } catch (err) {
+      console.error('Realtime sync failed:', err);
+    } finally {
+      isRealtimeSyncing = false;
+      if (realtimePendingAgain) {
+        realtimePendingAgain = false;
+        scheduleRealtimeSync();
+      }
+    }
+  }, 300);
+}
 
 /**
  * מדגיש את הטאב הפעיל בסרגל העליון וממרכז אותו אופקית בלבד (בלי להקפיץ גלילה אנכית).
@@ -245,7 +279,7 @@ async function handleAction(action, id, dataset) {
       return;
     }
     case 'set-user-color':
-      return api.updateUserColorOptimistic(id, dataset.color, renderApp);
+      return api.updateUserColorOptimistic(id, dataset.color, renderApp, notifyError);
     case 'add-expense':
       return modal.openExpenseModal({}, null, async () => { await api.loadAllData(); renderApp(); });
     case 'edit-expense': {
@@ -264,9 +298,9 @@ async function handleAction(action, id, dataset) {
       return exportSpaceExpensesCSV(space.name, exps);
     }
     case 'toggle-shop':
-      return api.toggleShoppingItemOptimistic(id, renderShopPreserveScroll);
+      return api.toggleShoppingItemOptimistic(id, renderShopPreserveScroll, notifyError);
     case 'toggle-all-shop':
-      return api.toggleAllShoppingItemsOptimistic(dataset.target === '1', renderShopPreserveScroll);
+      return api.toggleAllShoppingItemsOptimistic(dataset.target === '1', renderShopPreserveScroll, notifyError);
     case 'finish-shop': {
       await api.clearCheckedShoppingItems();
       await api.loadAllData();
@@ -382,7 +416,10 @@ async function bootstrap() {
   }
 
   state.user = householdUser;
-  await api.loadAllData();
+  await Promise.all([
+    api.loadAllData(),
+    api.refreshAvatarUrls()
+  ]);
 
   // מעבר ממסך ההתחברות לאפליקציה הפעילה
   document.getElementById('auth-screen').hidden = true;
@@ -392,18 +429,18 @@ async function bootstrap() {
   scrollTrackToTab(state.activeTab, false);
   checkPendingPopups();
 
-  // חיבור לסנכרון חי בין המכשירים (מוגן מפני דריסה בזמן לחיצות מהירות)
-  api.subscribeRealtime(async () => {
-    if (api.pendingShopLocks?.size > 0 || api.pendingColorLocks?.size > 0) return;
-    await api.loadAllData();
-    renderApp();
-  });
+  // חיבור לסנכרון חי בין המכשירים עם Debounce והגנה מקריאות חופפות
+  api.subscribeRealtime(scheduleRealtimeSync);
 }
 
 // מאזיני אירועים גלובליים
 document.addEventListener('click', e => {
   const btn = e.target.closest('[data-action]');
-  if (btn && !btn.disabled) handleAction(btn.dataset.action, btn.dataset.id, btn.dataset);
+  if (!btn || btn.disabled) return;
+  Promise.resolve(handleAction(btn.dataset.action, btn.dataset.id, btn.dataset)).catch(err => {
+    console.error('Action failed:', err);
+    notifyError('הפעולה נכשלה — בדקו חיבור לרשת');
+  });
 });
 
 document.addEventListener('submit', async e => {
@@ -412,10 +449,15 @@ document.addEventListener('submit', async e => {
   const fd = new FormData(e.target);
   const title = fd.get('title').trim();
   if (!title) return;
-  await api.addShoppingItem(title, fd.get('department'));
-  e.target.reset();
-  await api.loadAllData();
-  renderApp();
+  try {
+    await api.addShoppingItem(title, fd.get('department'));
+    e.target.reset();
+    await api.loadAllData();
+    renderApp();
+  } catch (err) {
+    console.error('Add shopping item failed:', err);
+    notifyError('לא הצלחנו להוסיף את המוצר — בדקו חיבור לרשת');
+  }
 });
 
 document.getElementById('photo-file').addEventListener('change', async e => {
@@ -425,10 +467,15 @@ document.getElementById('photo-file').addEventListener('change', async e => {
   modal.showToast('מעלה תמונה לענן...');
   const blob = await compressImageFile(file);
   e.target.value = '';
-  if (!blob) return modal.showToast('לא הצלחנו לעבד את התמונה', true);
-  await api.uploadPolaroidPhoto(role, blob);
-  renderApp();
-  modal.showToast('תמונת הפולארויד עודכנה לשניכם!');
+  if (!blob) return notifyError('לא הצלחנו לעבד את התמונה');
+  try {
+    await api.uploadPolaroidPhoto(role, blob);
+    renderApp();
+    modal.showToast('תמונת הפולארויד עודכנה לשניכם!');
+  } catch (err) {
+    console.error('Photo upload failed:', err);
+    notifyError('שגיאה בהעלאת התמונה — בדקו חיבור לרשת');
+  }
 });
 
 bootstrap();
