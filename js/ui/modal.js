@@ -124,10 +124,14 @@ export function openSurprisePopupModal(memo, onAfterUpdate) {
 }
 
 /**
- * טופס הוספה / עריכה של הוצאה: קומפקטי, מותאם אייפון, עם פרצופים וסליידר חלוקה זוגי.
+ * טופס הוספה / עריכה של הוצאה: קומפקטי, מותאם אייפון, עם פרצופים, סליידר זוגי ונעילה רכה לארכיון.
  */
 export function openExpenseModal(preset = {}, editExpense = null, onSaved = null) {
   const activeSpace = getActiveSpace();
+  const isArchivedExpense = Boolean(editExpense?.period_id);
+  const archivedPeriod = isArchivedExpense
+    ? state.periods.find(p => String(p.id) === String(editExpense.period_id))
+    : null;
 
   const data = editExpense ? {
     title: editExpense.title,
@@ -156,11 +160,26 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   let tomerPct = Math.min(100, Math.max(0, data.tomer_pct));
   let userPickedCategory = Boolean(editExpense || preset.category);
   let exactRole = null; // 'tomer' | 'meitav' | null
+  let financialLocked = isArchivedExpense;
 
-  openModal(editExpense ? 'עריכת הוצאה' : 'הוספת הוצאה', `
+  const modalTitle = editExpense
+    ? (isArchivedExpense ? 'עריכת הוצאה מהארכיון' : 'עריכת הוצאה')
+    : 'הוספת הוצאה';
+
+  openModal(modalTitle, `
     <form id="expense-form" class="form-stack sw-form">
       <input type="hidden" name="category" value="${esc(data.category)}">
       <input type="hidden" name="paid_by" value="${esc(data.paid_by)}">
+
+      ${isArchivedExpense ? `
+        <div class="sw-archive-banner" id="sw-archive-banner">
+          <div class="sw-archive-banner-text" id="sw-archive-banner-text">
+            <strong>🔒 הוצאה ממחזור סגור${archivedPeriod ? ` (${esc(archivedPeriod.title)})` : ''}</strong>
+            <span>תיאור, קטגוריה ותאריך פתוחים לעריכה. הסכום והחלוקה נעולים לשמירה על ההתחשבנות.</span>
+          </div>
+          <button type="button" class="sw-unlock-btn" id="sw-unlock-financial">🔓 עריכת סכום בכל זאת</button>
+        </div>
+      ` : ''}
 
       <div class="sw-hero-box">
         <div class="sw-title-row">
@@ -208,7 +227,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
         </div>
       </div>
 
-      <div>
+      <div id="sw-payer-section">
         <span class="sw-section-label">מי שילם?</span>
         <div class="sw-payer-grid" id="sw-payer-cards">
           <button type="button" class="sw-payer-card role-tomer ${data.paid_by === 'tomer' ? 'on' : ''}" data-paid="tomer">
@@ -224,7 +243,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
         </div>
       </div>
 
-      <div class="sw-split-card">
+      <div class="sw-split-card" id="sw-split-section">
         <div class="sw-split-head">
           <span class="sw-section-label" style="margin:0">חלוקת ההוצאה</span>
           <button type="button" class="sw-half-btn" id="sw-snap-half">חצי-חצי (50/50)</button>
@@ -269,6 +288,9 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   const form = document.getElementById('expense-form');
   const catBtn = document.getElementById('sw-cat-btn');
   const catGrid = document.getElementById('sw-cat-grid');
+  const payerSection = document.getElementById('sw-payer-section');
+  const splitSection = document.getElementById('sw-split-section');
+  const fxBox = document.getElementById('fx-box');
   const slider = document.getElementById('sw-split-slider');
   const snapHalfBtn = document.getElementById('sw-snap-half');
   const snapTomerBtn = document.getElementById('sw-snap-tomer');
@@ -295,7 +317,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   form.title.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (!form.amount.value) form.amount.focus();
+      if (!financialLocked && !form.amount.value) form.amount.focus();
       else form.title.blur();
     }
   });
@@ -316,6 +338,45 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     }
   });
 
+  const applyFinancialLockUI = () => {
+    form.amount.disabled = financialLocked;
+    form.currency.disabled = financialLocked;
+    form.fx_pending.disabled = financialLocked;
+    form.fx_rate.disabled = financialLocked;
+    form.amount_ils.disabled = financialLocked;
+    slider.disabled = financialLocked;
+
+    form.amount.classList.toggle('is-locked-field', financialLocked);
+    form.currency.classList.toggle('is-locked-field', financialLocked);
+    fxBox.classList.toggle('is-locked-block', financialLocked);
+    payerSection.classList.toggle('is-locked-block', financialLocked);
+    splitSection.classList.toggle('is-locked-block', financialLocked);
+
+    form.querySelectorAll('#sw-payer-cards button, #sw-snap-half, #sw-snap-tomer, #sw-snap-meitav, #sw-share-tomer, #sw-share-meitav')
+      .forEach(btn => { btn.disabled = financialLocked; });
+
+    if (financialLocked) {
+      exactRole = null;
+      exactBox.hidden = true;
+    }
+  };
+
+  const unlockBtn = document.getElementById('sw-unlock-financial');
+  if (unlockBtn) {
+    unlockBtn.onclick = () => {
+      financialLocked = false;
+      const banner = document.getElementById('sw-archive-banner');
+      const bannerText = document.getElementById('sw-archive-banner-text');
+      banner.classList.add('is-unlocked');
+      bannerText.innerHTML = `
+        <strong>🔓 עריכת סכום וחלוקה פתוחה</strong>
+        <span>השינוי יעדכן את ההיסטוריה והגרפים בלבד, ולא ישנה את המאזן הפתוח כרגע.</span>
+      `;
+      unlockBtn.hidden = true;
+      applyFinancialLockUI();
+    };
+  }
+
   const setCategory = cat => {
     form.category.value = cat;
     document.getElementById('sw-cat-icon').textContent = CATEGORY_ICONS[cat] || '📌';
@@ -335,7 +396,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     document.getElementById('sw-date-label').textContent = formatDateChip(form.date.value);
 
     const isFx = form.currency.value !== 'ILS';
-    document.getElementById('fx-box').hidden = !isFx;
+    fxBox.hidden = !isFx;
 
     const amt = num(form.amount.value);
     if (!isFx) {
@@ -379,7 +440,9 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
 
     const paidBy = form.paid_by.value;
     const debtLineEl = document.getElementById('split-debt-line');
-    if (ils <= 0) {
+    if (isArchivedExpense) {
+      debtLineEl.textContent = 'מחזור סגור · השמירה לא תשנה את המאזן הפתוח';
+    } else if (ils <= 0) {
       debtLineEl.textContent = 'הזינו סכום לראות את ההשפעה על המאזן';
     } else if (paidBy === 'tomer') {
       debtLineEl.textContent = meitavPart > 0.01
@@ -409,6 +472,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
 
   form.querySelectorAll('#sw-payer-cards button').forEach(btn => {
     btn.onclick = () => {
+      if (financialLocked) return;
       form.paid_by.value = btn.dataset.paid;
       form.querySelectorAll('#sw-payer-cards button').forEach(b => b.classList.toggle('on', b === btn));
       syncFormUI();
@@ -416,6 +480,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   });
 
   slider.addEventListener('input', () => {
+    if (financialLocked) return;
     tomerPct = Math.round(num(slider.value) / 5) * 5;
     exactRole = null;
     exactBox.hidden = true;
@@ -423,18 +488,21 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   });
 
   snapHalfBtn.onclick = () => {
+    if (financialLocked) return;
     tomerPct = 50;
     exactRole = null;
     exactBox.hidden = true;
     syncFormUI();
   };
   snapTomerBtn.onclick = () => {
+    if (financialLocked) return;
     tomerPct = 100;
     exactRole = null;
     exactBox.hidden = true;
     syncFormUI();
   };
   snapMeitavBtn.onclick = () => {
+    if (financialLocked) return;
     tomerPct = 0;
     exactRole = null;
     exactBox.hidden = true;
@@ -442,6 +510,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   };
 
   const openExactEditor = role => {
+    if (financialLocked) return;
     const ils = num(form.amount_ils.value);
     if (ils <= 0) {
       form.amount.focus();
@@ -473,6 +542,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   };
 
   exactInput.addEventListener('input', () => {
+    if (financialLocked) return;
     const ils = num(form.amount_ils.value);
     if (ils <= 0 || !exactRole) return;
     const part = Math.min(ils, Math.max(0, num(exactInput.value)));
@@ -487,7 +557,9 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     syncFormUI(e);
   });
   form.addEventListener('change', syncFormUI);
+
   syncFormUI();
+  applyFinancialLockUI();
 
   form.onsubmit = async e => {
     e.preventDefault();
@@ -495,30 +567,49 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     btn.disabled = true;
 
     const fd = new FormData(form);
-    const currency = fd.get('currency');
-    const amountOrig = num(fd.get('amount'));
-    const rate = currency === 'ILS' ? 1 : (num(fd.get('fx_rate')) || null);
-    const amountIls = currency === 'ILS' ? amountOrig : (num(fd.get('amount_ils')) || amountOrig);
-    const pct = Math.min(100, Math.max(0, round2(tomerPct)));
+    const useOriginalFinancials = financialLocked && editExpense;
 
-    const payload = {
-      space_id: editExpense ? editExpense.space_id : activeSpace.id,
-      title: fd.get('title').trim(),
-      category: fd.get('category'),
-      paid_by: fd.get('paid_by'),
-      amount_original: amountOrig,
-      currency,
-      fx_rate: rate,
-      amount_ils: round2(amountIls),
-      fx_pending: currency !== 'ILS' && fd.get('fx_pending') === 'on',
-      split_tomer_pct: pct,
-      expense_date: fd.get('date')
-    };
+    let payload;
+    if (useOriginalFinancials) {
+      payload = {
+        space_id: editExpense.space_id,
+        title: fd.get('title').trim(),
+        category: fd.get('category'),
+        expense_date: fd.get('date'),
+        paid_by: editExpense.paid_by,
+        amount_original: editExpense.amount_original,
+        currency: editExpense.currency || 'ILS',
+        fx_rate: editExpense.fx_rate ?? null,
+        amount_ils: editExpense.amount_ils,
+        fx_pending: !!editExpense.fx_pending,
+        split_tomer_pct: editExpense.split_tomer_pct
+      };
+    } else {
+      const currency = form.currency.value;
+      const amountOrig = num(form.amount.value);
+      const rate = currency === 'ILS' ? 1 : (num(form.fx_rate.value) || null);
+      const amountIls = currency === 'ILS' ? amountOrig : (num(form.amount_ils.value) || amountOrig);
+      const pct = Math.min(100, Math.max(0, round2(tomerPct)));
+
+      payload = {
+        space_id: editExpense ? editExpense.space_id : activeSpace.id,
+        title: fd.get('title').trim(),
+        category: fd.get('category'),
+        paid_by: form.paid_by.value,
+        amount_original: amountOrig,
+        currency,
+        fx_rate: rate,
+        amount_ils: round2(amountIls),
+        fx_pending: currency !== 'ILS' && form.fx_pending.checked,
+        split_tomer_pct: pct,
+        expense_date: fd.get('date')
+      };
+    }
 
     try {
       await api.saveExpense(payload, editExpense?.id || null);
       closeModal();
-      showToast(editExpense ? 'ההוצאה עודכנה' : 'ההוצאה נשמרה');
+      showToast(isArchivedExpense ? 'ההוצאה בארכיון עודכנה' : (editExpense ? 'ההוצאה עודכנה' : 'ההוצאה נשמרה'));
       if (onSaved) await onSaved();
     } catch (err) {
       btn.disabled = false;

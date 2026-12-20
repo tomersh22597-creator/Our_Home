@@ -629,3 +629,60 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--theme-soft)
 }
 .polaroid[data-role="tomer"].sad .polaroid-handwriting { color: var(--tomer-color); }
 .polaroid[data-role="meitav"].sad .polaroid-handwriting { color: var(--meitav-color); }
+
+/* באנר ומצב נעילה רכה בעריכת הוצאה ממחזור סגור */
+.sw-archive-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: var(--theme-soft);
+  border: 1px solid var(--line);
+}
+.sw-archive-banner.is-unlocked {
+  background: #FBECCF;
+  border-color: #E5B96B;
+}
+.sw-archive-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.sw-archive-banner-text strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.sw-archive-banner-text span {
+  color: var(--muted);
+}
+.sw-archive-banner.is-unlocked .sw-archive-banner-text span {
+  color: #6E4300;
+}
+.sw-unlock-btn {
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  background: var(--bg-paper);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sw-unlock-btn:active { transform: scale(0.97); }
+.is-locked-field {
+  background: var(--bg-soft) !important;
+  color: var(--muted) !important;
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+.is-locked-block {
+  opacity: 0.58;
+  pointer-events: none;
+  user-select: none;
+}

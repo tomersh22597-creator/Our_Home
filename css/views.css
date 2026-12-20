@@ -391,3 +391,87 @@
   font-weight: 700;
   color: var(--muted);
 }
+
+
+/* אקורדיון ארכיון מחזורים סגורים בטאב כספים */
+.archive-accordion {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.archive-item {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-linen);
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+.archive-item.is-open {
+  border-color: var(--theme-main);
+  background: var(--bg-paper);
+}
+.archive-toggle {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.archive-head-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.archive-head-main strong {
+  font-size: 15px;
+  font-weight: 800;
+}
+.archive-head-main small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.archive-head-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.archive-chevron {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--bg-paper);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  transition: transform 0.2s ease, color 0.15s ease;
+}
+.archive-item.is-open .archive-chevron {
+  transform: rotate(180deg);
+  color: var(--theme-main);
+}
+.archive-body {
+  border-top: 1px dashed var(--line);
+  padding: 6px 14px 10px;
+  background: var(--bg-paper);
+}
+@media (max-width: 520px) {
+  .archive-toggle {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .archive-head-end {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
