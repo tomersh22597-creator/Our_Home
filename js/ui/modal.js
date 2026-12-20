@@ -14,9 +14,57 @@ const CATEGORY_ICONS = {
   'אחר': '📌'
 };
 
+const CATEGORY_KEYWORDS = [
+  { cat: 'סופר', words: ['סופר', 'שופרסל', 'רמי לוי', 'ויקטורי', 'יוחננוף', 'מכולת', 'ירקות', 'פירות', 'חצי חינם', 'קרפור', 'am:pm', 'אושר עד', 'קניות'] },
+  { cat: 'אוכל בחוץ', words: ['וולט', 'wolt', 'מסעדה', 'קפה', 'ארומה', 'פיצה', 'סושי', 'המבורגר', 'פלאפל', 'שווארמה', 'אוכל', 'ארוחת', 'מאפיה', 'גלידה', 'תן ביס'] },
+  { cat: 'חשבונות', words: ['חשמל', 'מים', 'ארנונה', 'גז', 'ועד', 'אינטרנט', 'סלולר', 'כבלים', 'ביטוח', 'נטפליקס', 'ספוטיפיי', 'חשבון'] },
+  { cat: 'שכירות', words: ['שכירות', 'שכר דירה', 'משכנתא'] },
+  { cat: 'לבית', words: ['איקאה', 'ikea', 'ניקיון', 'לבית', 'מצעים', 'ריהוט', 'הום סנטר', 'אייס', 'טמבור', 'מנקה'] },
+  { cat: 'בילויים', words: ['סרט', 'קולנוע', 'בר', 'פאב', 'הופעה', 'בילוי', 'כרטיס', 'טיול יום', 'באולינג', 'ספא'] },
+  { cat: 'נסיעות', words: ['דלק', 'חניה', 'פנגו', 'סלופארק', 'מונית', 'גט', 'gett', 'רכבת', 'אוטובוס', 'רב קו', 'טיסה', 'מלון', 'אובר', 'uber', 'כביש 6'] }
+];
+
 const modalEl = () => document.getElementById('modal');
 const titleEl = () => document.getElementById('modal-title');
 const bodyEl = () => document.getElementById('modal-body');
+
+function detectCategoryFromTitle(text) {
+  const lower = (text || '').trim().toLowerCase();
+  if (lower.length < 2) return null;
+  for (const rule of CATEGORY_KEYWORDS) {
+    if (EXPENSE_CATEGORIES.includes(rule.cat) && rule.words.some(w => lower.includes(w))) {
+      return rule.cat;
+    }
+  }
+  return null;
+}
+
+function formatDateChip(isoDate) {
+  if (!isoDate) return 'תאריך';
+  const today = todayISO();
+  if (isoDate === today) return 'היום';
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  const yesterday = d.toISOString().slice(0, 10);
+  if (isoDate === yesterday) return 'אתמול';
+  const [y, m, day] = isoDate.split('-');
+  return y === today.slice(0, 4) ? `${day}/${m}` : `${day}/${m}/${y.slice(2)}`;
+}
+
+function renderAvatarCircle(role, extraClass = '') {
+  const url = state.avatars?.[role];
+  const initial = role === 'tomer' ? 'ת' : 'מ';
+  return `<span class="sw-avatar ${extraClass} role-${role}" style="${url ? `background-image:url('${url}')` : ''}">${url ? '' : initial}</span>`;
+}
+
+function isTextInputEl(el) {
+  if (!el) return false;
+  if (el.tagName === 'TEXTAREA') return true;
+  if (el.tagName === 'INPUT') {
+    return !['range', 'checkbox', 'radio', 'button', 'submit', 'date'].includes(el.type);
+  }
+  return false;
+}
 
 export function openModal(title, html) {
   titleEl().textContent = title;
@@ -25,6 +73,8 @@ export function openModal(title, html) {
 }
 
 export function closeModal() {
+  if (isTextInputEl(document.activeElement)) document.activeElement.blur();
+  modalEl().onpointerdown = null;
   modalEl().hidden = true;
   bodyEl().innerHTML = '';
 }
@@ -74,19 +124,10 @@ export function openSurprisePopupModal(memo, onAfterUpdate) {
 }
 
 /**
- * טופס הוספה / עריכה של הוצאה בסגנון Splitwise:
- * תיאור + סכום גדול למעלה, כפתורי בחירה מהירה למי שילם ולאופן החלוקה, סיכום חוב חי, תאריך וקטגוריה.
+ * טופס הוספה / עריכה של הוצאה: קומפקטי, מותאם אייפון, עם פרצופים וסליידר חלוקה זוגי.
  */
 export function openExpenseModal(preset = {}, editExpense = null, onSaved = null) {
   const activeSpace = getActiveSpace();
-
-  const detectSplitMode = pct => {
-    const p = round2(num(pct));
-    if (p === 50) return 'half';
-    if (p === 100) return 'all_tomer';
-    if (p === 0) return 'all_meitav';
-    return 'percent';
-  };
 
   const data = editExpense ? {
     title: editExpense.title,
@@ -98,8 +139,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     date: editExpense.expense_date,
     paid_by: editExpense.paid_by,
     category: editExpense.category,
-    split_mode: detectSplitMode(editExpense.split_tomer_pct),
-    tomer_share: editExpense.split_tomer_pct
+    tomer_pct: round2(num(editExpense.split_tomer_pct))
   } : {
     title: preset.title || '',
     amount: preset.amount || '',
@@ -110,26 +150,50 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     date: preset.date || todayISO(),
     paid_by: preset.paid_by || state.user.role,
     category: preset.category || 'סופר',
-    split_mode: 'half',
-    tomer_share: 50
+    tomer_pct: 50
   };
 
+  let tomerPct = Math.min(100, Math.max(0, data.tomer_pct));
+  let userPickedCategory = Boolean(editExpense || preset.category);
+  let exactRole = null; // 'tomer' | 'meitav' | null
+
   openModal(editExpense ? 'עריכת הוצאה' : 'הוספת הוצאה', `
-    <form id="expense-form" class="form-stack">
+    <form id="expense-form" class="form-stack sw-form">
+      <input type="hidden" name="category" value="${esc(data.category)}">
+      <input type="hidden" name="paid_by" value="${esc(data.paid_by)}">
+
       <div class="sw-hero-box">
         <div class="sw-title-row">
-          <div class="sw-cat-badge" id="sw-cat-icon">${CATEGORY_ICONS[data.category] || '📌'}</div>
-          <input name="title" required value="${esc(data.title)}" placeholder="תיאור ההוצאה (למשל: סופר, ארוחת ערב)">
+          <button type="button" class="sw-cat-btn" id="sw-cat-btn" aria-expanded="false" title="בחירת קטגוריה">
+            <span id="sw-cat-icon">${CATEGORY_ICONS[data.category] || '📌'}</span>
+            <span class="sw-cat-caret" aria-hidden="true">▾</span>
+          </button>
+          <input name="title" type="text" enterkeyhint="next" autocomplete="off" required value="${esc(data.title)}" placeholder="מה קניתם? (סופר, וולט, קפה...)">
         </div>
+
+        <div id="sw-cat-grid" class="sw-cat-grid" hidden>
+          ${EXPENSE_CATEGORIES.map(c => `
+            <button type="button" class="sw-cat-opt ${c === data.category ? 'on' : ''}" data-cat="${esc(c)}">
+              <span>${CATEGORY_ICONS[c] || '📌'}</span>
+              <small>${esc(c)}</small>
+            </button>
+          `).join('')}
+        </div>
+
         <div class="sw-amount-row">
-          <input name="amount" class="sw-amount-input" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${data.amount}" placeholder="0.00">
-          <select name="currency" aria-label="מטבע">
+          <input name="amount" class="sw-amount-input" type="number" inputmode="decimal" enterkeyhint="done" step="0.01" min="0.01" required value="${data.amount}" placeholder="0.00">
+          <select name="currency" class="sw-currency-select" aria-label="מטבע">
             ${Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${k === data.currency ? 'selected' : ''}>${v}</option>`).join('')}
           </select>
+          <div class="sw-date-chip" title="שינוי תאריך">
+            <span aria-hidden="true">📅</span>
+            <span id="sw-date-label">${formatDateChip(data.date)}</span>
+            <input name="date" type="date" required value="${data.date}" aria-label="תאריך ההוצאה">
+          </div>
         </div>
       </div>
 
-      <div id="fx-box" class="form-stack" style="background:var(--bg-linen);padding:12px;border-radius:12px">
+      <div id="fx-box" class="form-stack sw-fx-box" hidden>
         <label class="checkbox-inline">
           <input type="checkbox" name="fx_pending" ${data.fx_pending ? 'checked' : ''}>
           <span>ממתין לחיוב אשראי (אמיר לש״ח אחר כך בעריכה)</span>
@@ -144,50 +208,58 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
         </div>
       </div>
 
-      <input type="hidden" name="paid_by" value="${esc(data.paid_by)}">
-      <input type="hidden" name="split_mode" value="${esc(data.split_mode)}">
-
       <div>
-        <span class="sw-section-label">שולם על ידי:</span>
-        <div class="sw-pills" id="sw-payer-pills">
-          <button type="button" class="sw-pill payer-tomer ${data.paid_by === 'tomer' ? 'on' : ''}" data-paid="tomer">תומר</button>
-          <button type="button" class="sw-pill payer-meitav ${data.paid_by === 'meitav' ? 'on' : ''}" data-paid="meitav">מיטב</button>
+        <span class="sw-section-label">מי שילם?</span>
+        <div class="sw-payer-grid" id="sw-payer-cards">
+          <button type="button" class="sw-payer-card role-tomer ${data.paid_by === 'tomer' ? 'on' : ''}" data-paid="tomer">
+            ${renderAvatarCircle('tomer')}
+            <span class="sw-payer-name">תומר</span>
+            <span class="sw-payer-check" aria-hidden="true">✓</span>
+          </button>
+          <button type="button" class="sw-payer-card role-meitav ${data.paid_by === 'meitav' ? 'on' : ''}" data-paid="meitav">
+            ${renderAvatarCircle('meitav')}
+            <span class="sw-payer-name">מיטב</span>
+            <span class="sw-payer-check" aria-hidden="true">✓</span>
+          </button>
         </div>
       </div>
 
-      <div>
-        <span class="sw-section-label">חלוקת ההוצאה:</span>
-        <div class="sw-pills" id="sw-split-pills">
-          <button type="button" class="sw-pill ${data.split_mode === 'half' ? 'on' : ''}" data-split="half">חצי-חצי (50/50)</button>
-          <button type="button" class="sw-pill ${data.split_mode === 'all_meitav' ? 'on' : ''}" data-split="all_meitav">הכל על מיטב</button>
-          <button type="button" class="sw-pill ${data.split_mode === 'all_tomer' ? 'on' : ''}" data-split="all_tomer">הכל על תומר</button>
-          <button type="button" class="sw-pill ${data.split_mode === 'percent' ? 'on' : ''}" data-split="percent">אחוזים (%)</button>
-          <button type="button" class="sw-pill ${data.split_mode === 'exact' ? 'on' : ''}" data-split="exact">סכום (₪)</button>
+      <div class="sw-split-card">
+        <div class="sw-split-head">
+          <span class="sw-section-label" style="margin:0">חלוקת ההוצאה</span>
+          <button type="button" class="sw-half-btn" id="sw-snap-half">חצי-חצי (50/50)</button>
         </div>
+
+        <div class="sw-slider-stage" dir="ltr">
+          <button type="button" class="sw-end-face" id="sw-snap-meitav" title="100% על מיטב">
+            ${renderAvatarCircle('meitav', 'sm')}
+          </button>
+          <div class="sw-range-wrap">
+            <span class="sw-center-tick" aria-hidden="true"></span>
+            <input type="range" id="sw-split-slider" class="sw-range" min="0" max="100" step="0.01" value="${tomerPct}" aria-label="יחס החלוקה בין מיטב לתומר">
+          </div>
+          <button type="button" class="sw-end-face" id="sw-snap-tomer" title="100% על תומר">
+            ${renderAvatarCircle('tomer', 'sm')}
+          </button>
+        </div>
+
+        <div class="sw-shares-row">
+          <button type="button" class="sw-share-pill role-tomer" id="sw-share-tomer" title="לחיצה להזנת סכום מדויק לתומר"></button>
+          <button type="button" class="sw-share-pill role-meitav" id="sw-share-meitav" title="לחיצה להזנת סכום מדויק למיטב"></button>
+        </div>
+
+        <div id="sw-exact-box" class="sw-exact-box" hidden>
+          <label style="flex:1;margin:0">
+            <span id="sw-exact-label" style="font-size:12px;color:var(--muted)">החלק של תומר (₪)</span>
+            <input type="number" id="sw-exact-input" inputmode="decimal" enterkeyhint="done" step="0.01" min="0" placeholder="0.00">
+          </label>
+          <button type="button" class="btn btn-ghost" id="sw-exact-close" style="padding:8px 12px">סיום</button>
+        </div>
+
+        <div class="sw-debt-line" id="split-debt-line"></div>
       </div>
 
-      <label id="share-wrapper" hidden>
-        <span id="share-label">החלק של תומר (%)</span>
-        <input name="tomer_share" type="number" inputmode="decimal" step="0.01" min="0" value="${data.tomer_share}">
-      </label>
-
-      <div class="sw-summary-card">
-        <div class="sw-summary-main" id="split-debt-line"></div>
-        <div class="sw-summary-sub" id="split-preview"></div>
-      </div>
-
-      <div class="form-row-2">
-        <label>תאריך
-          <input name="date" type="date" required value="${data.date}">
-        </label>
-        <label>קטגוריה
-          <select name="category">
-            ${EXPENSE_CATEGORIES.map(c => `<option value="${c}" ${c === data.category ? 'selected' : ''}>${CATEGORY_ICONS[c] || ''} ${c}</option>`).join('')}
-          </select>
-        </label>
-      </div>
-
-      <div class="form-actions">
+      <div class="form-actions sw-sticky-actions">
         <button type="submit" class="btn btn-primary" id="save-exp-btn" style="flex:1;justify-content:center">שמירת הוצאה</button>
         <button type="button" class="btn btn-ghost" data-action="close">ביטול</button>
       </div>
@@ -195,17 +267,75 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   `);
 
   const form = document.getElementById('expense-form');
+  const catBtn = document.getElementById('sw-cat-btn');
+  const catGrid = document.getElementById('sw-cat-grid');
+  const slider = document.getElementById('sw-split-slider');
+  const snapHalfBtn = document.getElementById('sw-snap-half');
+  const snapTomerBtn = document.getElementById('sw-snap-tomer');
+  const snapMeitavBtn = document.getElementById('sw-snap-meitav');
+  const shareTomerBtn = document.getElementById('sw-share-tomer');
+  const shareMeitavBtn = document.getElementById('sw-share-meitav');
+  const exactBox = document.getElementById('sw-exact-box');
+  const exactInput = document.getElementById('sw-exact-input');
+  const exactLabel = document.getElementById('sw-exact-label');
+
   if (editExpense && editExpense.currency !== 'ILS') {
     form.amount_ils.dataset.manual = '1';
   }
+
+  // סגירה מיידית של המקלדת באייפון בכל נגיעה מחוץ לשדות טקסט (בלי לבזבז לחיצה)
+  modalEl().onpointerdown = e => {
+    const active = document.activeElement;
+    if (isTextInputEl(active) && !isTextInputEl(e.target)) {
+      active.blur();
+    }
+  };
+
+  // מעבר חלק מהתיאור לסכום בלחיצה על Enter / הבא במקלדת
+  form.title.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!form.amount.value) form.amount.focus();
+      else form.title.blur();
+    }
+  });
+
+  form.amount.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      form.amount.blur();
+    }
+  });
+
+  exactInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      exactInput.blur();
+      exactRole = null;
+      exactBox.hidden = true;
+    }
+  });
+
+  const setCategory = cat => {
+    form.category.value = cat;
+    document.getElementById('sw-cat-icon').textContent = CATEGORY_ICONS[cat] || '📌';
+    catBtn.title = `קטגוריה: ${cat}`;
+    catGrid.querySelectorAll('.sw-cat-opt').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
+  };
 
   const syncFormUI = e => {
     if (e?.target?.name === 'amount_ils') e.target.dataset.manual = '1';
     if (e?.target?.name === 'fx_rate') delete form.amount_ils.dataset.manual;
 
+    if (e?.target?.name === 'title' && !userPickedCategory) {
+      const autoCat = detectCategoryFromTitle(form.title.value);
+      if (autoCat) setCategory(autoCat);
+    }
+
+    document.getElementById('sw-date-label').textContent = formatDateChip(form.date.value);
+
     const isFx = form.currency.value !== 'ILS';
     document.getElementById('fx-box').hidden = !isFx;
-    document.getElementById('sw-cat-icon').textContent = CATEGORY_ICONS[form.category.value] || '📌';
 
     const amt = num(form.amount.value);
     if (!isFx) {
@@ -215,62 +345,147 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
       form.amount_ils.value = amt ? round2(amt * rate) : '';
     }
 
-    const mode = form.split_mode.value;
-    const paidBy = form.paid_by.value;
-    const showCustom = mode === 'percent' || mode === 'exact';
-    document.getElementById('share-wrapper').hidden = !showCustom;
-    document.getElementById('share-label').textContent = mode === 'exact' ? 'החלק של תומר (₪)' : 'החלק של תומר (%)';
-
     const ils = num(form.amount_ils.value);
-    let pct = 50;
-    if (mode === 'all_tomer') pct = 100;
-    else if (mode === 'all_meitav') pct = 0;
-    else if (mode === 'percent') pct = num(form.tomer_share.value);
-    else if (mode === 'exact') pct = ils > 0 ? (num(form.tomer_share.value) / ils) * 100 : 50;
-    pct = Math.min(100, Math.max(0, round2(pct)));
-
+    const pct = Math.min(100, Math.max(0, round2(tomerPct)));
+    const meitavPct = round2(100 - pct);
     const tomerPart = round2((ils * pct) / 100);
     const meitavPart = round2(ils - tomerPart);
 
-    const debtLineEl = document.getElementById('split-debt-line');
-    if (ils <= 0) {
-      debtLineEl.textContent = 'הזינו סכום לראות את השפעת ההוצאה על המאזן';
-    } else if (paidBy === 'tomer') {
-      debtLineEl.textContent = meitavPart > 0.01
-        ? `מיטב תהיה חייבת לתומר ${formatMoney(meitavPart)}`
-        : 'תומר משלם על עצמו בלבד (ללא שינוי בחוב)';
+    // עדכון צביעת פס הסליידר מהאמצע החוצה (ימין = תומר, שמאל = מיטב)
+    slider.value = pct;
+    const track = '#E4DDD1';
+    if (pct > 50) {
+      slider.style.background = `linear-gradient(to right, ${track} 0%, ${track} 50%, var(--tomer-color) 50%, var(--tomer-color) ${pct}%, ${track} ${pct}%, ${track} 100%)`;
+      slider.style.setProperty('--thumb-color', 'var(--tomer-color)');
+    } else if (pct < 50) {
+      slider.style.background = `linear-gradient(to right, ${track} 0%, ${track} ${pct}%, var(--meitav-color) ${pct}%, var(--meitav-color) 50%, ${track} 50%, ${track} 100%)`;
+      slider.style.setProperty('--thumb-color', 'var(--meitav-color)');
     } else {
-      debtLineEl.textContent = tomerPart > 0.01
-        ? `תומר יהיה חייב למיטב ${formatMoney(tomerPart)}`
-        : 'מיטב משלמת על עצמה בלבד (ללא שינוי בחוב)';
+      slider.style.background = track;
+      slider.style.setProperty('--thumb-color', 'var(--theme-main)');
     }
 
-    document.getElementById('split-preview').textContent =
-      `חלוקה: תומר ${pct}% (${formatMoney(tomerPart)}) · מיטב ${round2(100 - pct)}% (${formatMoney(meitavPart)})`;
+    snapTomerBtn.classList.toggle('is-active', pct > 50);
+    snapTomerBtn.classList.toggle('is-dim', pct === 0);
+    snapMeitavBtn.classList.toggle('is-active', pct < 50);
+    snapMeitavBtn.classList.toggle('is-dim', pct === 100);
+    snapHalfBtn.classList.toggle('on', pct === 50);
+
+    const fmtPct = v => (Number.isInteger(v) ? `${v}%` : `${v.toFixed(1)}%`);
+    shareTomerBtn.innerHTML = `<strong>תומר ${fmtPct(pct)}</strong><span>${ils > 0 ? formatMoney(tomerPart) : '₪0'}</span>`;
+    shareMeitavBtn.innerHTML = `<strong>מיטב ${fmtPct(meitavPct)}</strong><span>${ils > 0 ? formatMoney(meitavPart) : '₪0'}</span>`;
+    shareTomerBtn.classList.toggle('is-zero', pct === 0);
+    shareMeitavBtn.classList.toggle('is-zero', meitavPct === 0);
+
+    const paidBy = form.paid_by.value;
+    const debtLineEl = document.getElementById('split-debt-line');
+    if (ils <= 0) {
+      debtLineEl.textContent = 'הזינו סכום לראות את ההשפעה על המאזן';
+    } else if (paidBy === 'tomer') {
+      debtLineEl.textContent = meitavPart > 0.01
+        ? `מיטב חייב/ת לתומר ${formatMoney(meitavPart)}`
+        : 'הוצאה אישית של תומר (ללא שינוי במאזן)';
+    } else {
+      debtLineEl.textContent = tomerPart > 0.01
+        ? `תומר חייב למיטב ${formatMoney(tomerPart)}`
+        : 'הוצאה אישית של מיטב (ללא שינוי במאזן)';
+    }
   };
 
-  form.querySelectorAll('#sw-payer-pills button').forEach(btn => {
+  catBtn.onclick = () => {
+    const nextOpen = catGrid.hidden;
+    catGrid.hidden = !nextOpen;
+    catBtn.setAttribute('aria-expanded', String(nextOpen));
+  };
+
+  catGrid.querySelectorAll('.sw-cat-opt').forEach(btn => {
+    btn.onclick = () => {
+      userPickedCategory = true;
+      setCategory(btn.dataset.cat);
+      catGrid.hidden = true;
+      catBtn.setAttribute('aria-expanded', 'false');
+    };
+  });
+
+  form.querySelectorAll('#sw-payer-cards button').forEach(btn => {
     btn.onclick = () => {
       form.paid_by.value = btn.dataset.paid;
-      form.querySelectorAll('#sw-payer-pills button').forEach(b => b.classList.toggle('on', b === btn));
+      form.querySelectorAll('#sw-payer-cards button').forEach(b => b.classList.toggle('on', b === btn));
       syncFormUI();
     };
   });
 
-  form.querySelectorAll('#sw-split-pills button').forEach(btn => {
-    btn.onclick = () => {
-      form.split_mode.value = btn.dataset.split;
-      form.querySelectorAll('#sw-split-pills button').forEach(b => b.classList.toggle('on', b === btn));
-      if (btn.dataset.split === 'percent' && !form.tomer_share.value) form.tomer_share.value = 50;
-      if (btn.dataset.split === 'exact') {
-        const ils = num(form.amount_ils.value);
-        if (ils > 0) form.tomer_share.value = round2(ils / 2);
-      }
-      syncFormUI();
-    };
+  slider.addEventListener('input', () => {
+    tomerPct = Math.round(num(slider.value) / 5) * 5;
+    exactRole = null;
+    exactBox.hidden = true;
+    syncFormUI();
   });
 
-  form.addEventListener('input', syncFormUI);
+  snapHalfBtn.onclick = () => {
+    tomerPct = 50;
+    exactRole = null;
+    exactBox.hidden = true;
+    syncFormUI();
+  };
+  snapTomerBtn.onclick = () => {
+    tomerPct = 100;
+    exactRole = null;
+    exactBox.hidden = true;
+    syncFormUI();
+  };
+  snapMeitavBtn.onclick = () => {
+    tomerPct = 0;
+    exactRole = null;
+    exactBox.hidden = true;
+    syncFormUI();
+  };
+
+  const openExactEditor = role => {
+    const ils = num(form.amount_ils.value);
+    if (ils <= 0) {
+      form.amount.focus();
+      showToast('הזינו קודם סכום כולל');
+      return;
+    }
+    if (exactRole === role && !exactBox.hidden) {
+      exactRole = null;
+      exactBox.hidden = true;
+      return;
+    }
+    exactRole = role;
+    exactLabel.textContent = role === 'tomer' ? 'החלק המדויק של תומר (₪)' : 'החלק המדויק של מיטב (₪)';
+    const currentPart = role === 'tomer'
+      ? round2((ils * tomerPct) / 100)
+      : round2(ils - (ils * tomerPct) / 100);
+    exactInput.value = currentPart;
+    exactBox.hidden = false;
+    exactInput.focus();
+    exactInput.select();
+  };
+
+  shareTomerBtn.onclick = () => openExactEditor('tomer');
+  shareMeitavBtn.onclick = () => openExactEditor('meitav');
+
+  document.getElementById('sw-exact-close').onclick = () => {
+    exactRole = null;
+    exactBox.hidden = true;
+  };
+
+  exactInput.addEventListener('input', () => {
+    const ils = num(form.amount_ils.value);
+    if (ils <= 0 || !exactRole) return;
+    const part = Math.min(ils, Math.max(0, num(exactInput.value)));
+    tomerPct = exactRole === 'tomer'
+      ? round2((part / ils) * 100)
+      : round2(((ils - part) / ils) * 100);
+    syncFormUI();
+  });
+
+  form.addEventListener('input', e => {
+    if (e.target === slider || e.target === exactInput) return;
+    syncFormUI(e);
+  });
   form.addEventListener('change', syncFormUI);
   syncFormUI();
 
@@ -284,14 +499,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     const amountOrig = num(fd.get('amount'));
     const rate = currency === 'ILS' ? 1 : (num(fd.get('fx_rate')) || null);
     const amountIls = currency === 'ILS' ? amountOrig : (num(fd.get('amount_ils')) || amountOrig);
-
-    const mode = fd.get('split_mode');
-    let pct = 50;
-    if (mode === 'all_tomer') pct = 100;
-    else if (mode === 'all_meitav') pct = 0;
-    else if (mode === 'percent') pct = num(fd.get('tomer_share'));
-    else if (mode === 'exact') pct = amountIls > 0 ? (num(fd.get('tomer_share')) / amountIls) * 100 : 50;
-    pct = Math.min(100, Math.max(0, round2(pct)));
+    const pct = Math.min(100, Math.max(0, round2(tomerPct)));
 
     const payload = {
       space_id: editExpense ? editExpense.space_id : activeSpace.id,
