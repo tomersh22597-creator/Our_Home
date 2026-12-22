@@ -104,7 +104,6 @@ export function renderOverview() {
     cat,
     sum: catSourceExpenses.filter(e => e.category === cat).reduce((s, e) => s + num(e.amount_ils), 0)
   })).filter(x => x.sum > 0).sort((a, b) => b.sum - a.sum);
-  const maxCat = byCat[0]?.sum || 1;
   const canGoNext = selectedCategoryMonth < maxMonth;
 
   const openTasks = state.tasksAndBills.filter(t => !t.is_done);
@@ -159,27 +158,37 @@ export function renderOverview() {
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"/></svg>
             </button>
           </div>
-
         ` : ''}
       </div>
 
-            ${byCat.length
+      ${byCat.length
         ? byCat.map(x => {
             const rawPct = catTotal > 0 ? (x.sum / catTotal) * 100 : 0;
             const pctLabel = rawPct > 0 && rawPct < 1 ? '<1%' : `${Math.round(rawPct)}%`;
             return `
-              <div class="cat-bar">
-                <span>${esc(x.cat)}</span>
+              <button
+                type="button"
+                class="cat-bar cat-bar-btn"
+                data-action="view-category"
+                data-id="${esc(x.cat)}"
+                data-month="${activeSpace.is_home ? esc(selectedCategoryMonth) : ''}"
+                aria-label="פירוט הוצאות בקטגוריית ${esc(x.cat)}"
+              >
+                <span class="cat-name">${esc(x.cat)}</span>
                 <div class="cat-track"><i style="width:${rawPct.toFixed(1)}%"></i></div>
-                <div class="cat-val">
-                  <b>${formatMoney(x.sum)}</b>
-                  <small class="cat-pct">${pctLabel}</small>
+                <div class="cat-bar-end">
+                  <div class="cat-val">
+                    <b>${formatMoney(x.sum)}</b>
+                    <small class="cat-pct">${pctLabel}</small>
+                  </div>
+                  <span class="cat-bar-chevron" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                  </span>
                 </div>
-              </div>
+              </button>
             `;
           }).join('')
         : `<p class="muted" style="margin-top:8px">אין הוצאות רשומות ${activeSpace.is_home ? `ב${formatMonthLabel(selectedCategoryMonth)}` : 'במרחב זה'}.</p>`}
-
     </div>
 
     <div class="cols-2">
@@ -197,7 +206,7 @@ export function renderOverview() {
               <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
                 <div class="row-main">
                   <strong>${esc(e.title)}</strong>
-                  <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${personName(e.paid_by)}</span> · ${esc(e.category)} · ${formatShortDate(e.expense_date)}</small>
+                  <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${personName(e.paid_by)}</span> · ${esc(e.category)} ·${formatShortDate(e.expense_date)}</small>
                 </div>
                 <div class="row-end">
                   <b>${formatMoney(e.amount_ils)}</b>

@@ -272,6 +272,8 @@ async function handleAction(action, id, dataset) {
       return;
     case 'bell':
       return modal.openRemindersModal();
+        case 'view-category':
+      return modal.openCategoryExpensesModal(id, dataset.month || null);
     case 'upload-photo': {
       const inp = document.getElementById('photo-file');
       inp.dataset.role = id;

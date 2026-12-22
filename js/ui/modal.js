@@ -1,6 +1,6 @@
 import { CURRENCIES, EXPENSE_CATEGORIES, SHOP_DEPARTMENTS } from '../config.js';
-import { state, getActiveSpace } from '../state.js';
-import { esc, num, round2, formatMoney, todayISO, buildReminders } from '../utils.js';
+import { state, getActiveSpace, personName } from '../state.js';
+import { esc, num, round2, formatMoney, formatShortDate, todayISO, buildReminders } from '../utils.js';
 import * as api from '../api.js';
 
 const CATEGORY_ICONS = {
@@ -97,6 +97,80 @@ export function openRemindersModal() {
     : `<p class="muted">הכל מסודר בבית. אין משימות באיחור או חיובים דחופים.</p>`;
   openModal('מה דורש תשומת לב', html);
 }
+
+/**
+ * פירוט כל ההוצאות שמרכיבות קטגוריה מסוימת בחודש הנבחר (או במרחב הטיול).
+ */
+export function openCategoryExpensesModal(category, monthYM = null) {
+  const activeSpace = getActiveSpace();
+  if (!activeSpace) return;
+
+  const expenses = state.expenses
+    .filter(e =>
+      e.space_id === activeSpace.id &&
+      e.category === category &&
+      (!activeSpace.is_home || !monthYM || (e.expense_date || '').startsWith(monthYM))
+    )
+    .sort((a, b) =>
+      (b.expense_date || '').localeCompare(a.expense_date || '') ||
+      (b.created_at || '').localeCompare(a.created_at || '')
+    );
+
+  const total = expenses.reduce((s, e) => s + num(e.amount_ils), 0);
+  const tomerPaid = expenses.filter(e => e.paid_by === 'tomer').reduce((s, e) => s + num(e.amount_ils), 0);
+  const meitavPaid = expenses.filter(e => e.paid_by === 'meitav').reduce((s, e) => s + num(e.amount_ils), 0);
+
+  let periodLabel = activeSpace.name;
+  if (activeSpace.is_home && monthYM) {
+    const [y, m] = monthYM.split('-').map(Number);
+    periodLabel = new Date(y, m - 1, 1).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
+  }
+
+  const icon = CATEGORY_ICONS[category] || '📌';
+  const countLabel = expenses.length === 1 ? 'הוצאה אחת' : `${expenses.length} הוצאות`;
+
+  openModal(`${icon} ${category} · ${periodLabel}`, `
+    <div class="cat-modal-summary">
+      <div class="cat-modal-total">
+        <strong>${formatMoney(total)}</strong>
+        <span class="muted">${countLabel}</span>
+      </div>
+      <div class="cat-modal-payers">
+        <span class="cat-payer-chip role-tomer">תומר שילם ${formatMoney(tomerPaid)}</span>
+        <span class="cat-payer-chip role-meitav">מיטב שילם ${formatMoney(meitavPaid)}</span>
+      </div>
+    </div>
+
+    <div class="cat-modal-list">
+      ${expenses.length
+        ? expenses.map(e => `
+            <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
+              <div class="row-main">
+                <strong>${esc(e.title)}</strong>
+                <small>
+                  <span class="payer-pill paid-by-${esc(e.paid_by)}">שילם ${personName(e.paid_by)}</span>
+                  ${formatShortDate(e.expense_date)} · תומר ${round2(e.split_tomer_pct)}%
+                  ${e.period_id ? '<span class="cat-archive-pill">🔒 ארכיון</span>' : ''}
+                </small>
+              </div>
+              <div class="row-end">
+                <b>${formatMoney(e.amount_ils)}</b>
+                ${e.currency !== 'ILS' ? `<small class="muted">מקור: ${formatMoney(e.amount_original, e.currency)}</small>` : ''}
+                <div class="mini-links">
+                  <button type="button" data-action="edit-expense" data-id="${e.id}">עריכה</button>
+                </div>
+              </div>
+            </div>
+          `).join('')
+        : '<p class="muted" style="padding:12px 0">אין הוצאות בקטגוריה זו בתקופה שנבחרה.</p>'}
+    </div>
+
+    <div class="form-actions" style="margin-top:14px">
+      <button type="button" class="btn btn-ghost" data-action="close" style="flex:1;justify-content:center">סגירה</button>
+    </div>
+  `);
+}
+
 
 /**
  * הקפצת פתק ממו או שדרוג למשתמש המחובר עם כפתור השתקה ("אל תקפיץ לי יותר").
