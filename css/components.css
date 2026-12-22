@@ -686,3 +686,47 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--theme-soft)
   pointer-events: none;
   user-select: none;
 }
+
+/* אפשרות משלם שלישי: שובר / קרדיט */
+.sw-payer-credit {
+  grid-column: 1 / -1;
+  padding: 6px 10px;
+}
+.sw-payer-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-inline-start: 4px;
+}
+.sw-avatar.role-credit {
+  width: 34px;
+  height: 34px;
+  font-size: 17px;
+  background: #FBF2DF;
+  box-shadow: 0 0 0 2px #C98A2B;
+}
+.sw-payer-card.role-credit.on {
+  border-color: #B97B1C;
+  background: #FBF2DF;
+}
+.sw-payer-card.role-credit.on .sw-payer-check {
+  background: #B97B1C;
+}
+.sw-credit-note {
+  background: #FBF2DF;
+  border: 1px dashed #D8A95A;
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+  font-size: 13.5px;
+}
+.sw-credit-note strong {
+  color: #7A4B00;
+}
+.sw-credit-note span {
+  color: #8C5B12;
+  font-size: 12.5px;
+}

@@ -9,12 +9,14 @@ function renderExpenseRow(e, { allowDelete = true } = {}) {
       <div class="row-main">
         <strong>${esc(e.title)}</strong>
         <small>
-          <span class="payer-pill paid-by-${esc(e.paid_by)}">שילם ${personName(e.paid_by)}</span>${esc(e.category)} · ${formatShortDate(e.expense_date)} · תומר ${round2(e.split_tomer_pct)}%
+          <span class="payer-pill paid-by-${esc(e.paid_by)}">${e.paid_by === 'credit' ? '🎟️ שובר / קרדיט' : `שילם ${personName(e.paid_by)}`}</span>
+          ${esc(e.category)} · ${formatShortDate(e.expense_date)}${e.paid_by === 'credit' ? ' · ללא התחשבנות' : ` · תומר ${round2(e.split_tomer_pct)}%`}
         </small>
         ${e.fx_pending ? '<span class="tag warn" style="align-self:flex-start;margin-top:3px">ממתין להמרה לש״ח</span>' : ''}
       </div>
       <div class="row-end">
-        <b>${formatMoney(e.amount_ils)}</b>${e.currency !== 'ILS' ? `<small class="muted">מקור: ${formatMoney(e.amount_original, e.currency)}</small>` : ''}
+        <b>${formatMoney(e.amount_ils)}</b>
+        ${e.currency !== 'ILS' ? `<small class="muted">מקור: ${formatMoney(e.amount_original, e.currency)}</small>` : ''}
         <div class="mini-links">
           <button data-action="edit-expense" data-id="${e.id}">עריכה</button>
           ${allowDelete ? `<button class="del" data-action="delete-row" data-table="expenses" data-id="${e.id}">מחיקה</button>` : ''}
@@ -37,15 +39,18 @@ export function renderMoney() {
   const debt = getDebtSummary(netTomer);
 
   const totalDisplayed = displayedExpenses.reduce((s, e) => s + num(e.amount_ils), 0);
+  const creditDisplayed = displayedExpenses
+    .filter(e => e.paid_by === 'credit')
+    .reduce((s, e) => s + num(e.amount_ils), 0);
   const spacePeriods = state.periods.filter(p => p.space_id === space.id);
 
   const viewEl = document.getElementById('view-money');
   viewEl.innerHTML = `
     <div class="card hero-card">
       <div>
-        <p class="eyebrow" style="color:var(--muted)">${esc(space.icon)} ${esc(space.name)} ·${isArchivedTrip ? 'טיול סגור בארכיון' : 'מאזן פתוח'}</p>
+        <p class="eyebrow" style="color:var(--muted)">${esc(space.icon)} ${esc(space.name)} · ${isArchivedTrip ? 'טיול סגור בארכיון' : 'מאזן פתוח'}</p>
         <h2>${isArchivedTrip ? 'טיול סגור · היסטוריה שמורה' : (debt ? `${personName(debt.debtor)} חייב/ת ${formatMoney(debt.amount)} ל${personName(debt.creditor)}` : 'מאוזנים על האפס (₪0)')}</h2>
-        <p class="muted">${isArchivedTrip ? 'סה״כ עלות הטיול' : 'סה״כ הוצאות פתוחות במחזור'}: ${formatMoney(totalDisplayed)}</p>
+        <p class="muted">${isArchivedTrip ? 'סה״כ עלות הטיול' : 'סה״כ הוצאות פתוחות במחזור'}: ${formatMoney(totalDisplayed)}${creditDisplayed > 0 ? ` (מתוכם ${formatMoney(creditDisplayed)} בשובר/קרדיט)` : ''}</p>
       </div>
       <div class="hero-actions">
         ${isArchivedTrip ? '' : '<button class="btn btn-primary" data-action="add-expense">+ הוצאה חדשה</button>'}

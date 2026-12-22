@@ -37,7 +37,12 @@ export const state = {
 
 export const getHomeSpace = () => state.spaces.find(s => s.is_home) || state.spaces[0] || null;
 export const getActiveSpace = () => state.spaces.find(s => s.id === state.activeSpaceId) || getHomeSpace();
-export const personName = role => (role === 'tomer' ? 'תומר' : role === 'meitav' ? 'מיטב' : 'שניהם');
+export const personName = role => (
+  role === 'tomer' ? 'תומר'
+    : role === 'meitav' ? 'מיטב'
+      : role === 'credit' ? 'שובר / קרדיט'
+        : 'שניהם'
+);
 
 export function getColorMeta(hex) {
   return USER_COLOR_PALETTE.find(c => c.hex.toLowerCase() === String(hex || '').toLowerCase()) || USER_COLOR_PALETTE[0];

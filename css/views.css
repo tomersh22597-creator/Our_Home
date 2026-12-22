@@ -707,3 +707,15 @@
     min-width: 0;
   }
 }
+
+/* שורות ותגיות להוצאות שובר / קרדיט */
+.list-row.expense-row.paid-by-credit {
+  background: rgba(201, 138, 43, 0.09);
+  border-inline-start-color: #C98A2B;
+}
+.payer-pill.paid-by-credit,
+.cat-payer-chip.role-credit {
+  background: #FBF2DF;
+  border-color: #E7C98F;
+  color: #7A4B00;
+}

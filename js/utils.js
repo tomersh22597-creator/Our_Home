@@ -110,10 +110,11 @@ export function exportSpaceExpensesCSV(spaceName, expenses) {
     e.amount_original,
     e.currency,
     e.amount_ils,
-    e.split_tomer_pct,
-    round2(100 - num(e.split_tomer_pct)),
-    e.period_id ? 'נסגר בהיסטוריה' : 'פתוח במאזן'
+    e.paid_by === 'credit' ? '-' : e.split_tomer_pct,
+    e.paid_by === 'credit' ? '-' : round2(100 - num(e.split_tomer_pct)),
+    e.period_id ? 'נסגר בהיסטוריה' : (e.paid_by === 'credit' ? 'שובר/קרדיט (ללא התחשבנות)' : 'פתוח במאזן')
   ]);
+
 
   const csv = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });

@@ -89,6 +89,9 @@ export function renderOverview() {
 
   const monthExpenses = allSpaceExpenses.filter(e => (e.expense_date || '').startsWith(currentMonth));
   const monthSpent = monthExpenses.reduce((sum, e) => sum + num(e.amount_ils), 0);
+  const monthCredit = monthExpenses
+    .filter(e => e.paid_by === 'credit')
+    .reduce((sum, e) => sum + num(e.amount_ils), 0);
 
   const cardSourceExpenses = activeSpace.is_home ? monthExpenses : allSpaceExpenses;
   const paidByTomer = cardSourceExpenses.filter(e => e.paid_by === 'tomer').reduce((s, e) => s + num(e.amount_ils), 0);
@@ -134,7 +137,7 @@ export function renderOverview() {
     </div>
 
     <div class="stats-grid">
-      <div class="stat-box"><span>הוצאות החודש במרחב</span><strong>${formatMoney(monthSpent)}</strong><small>${openExpenses.length} הוצאות פתוחות</small></div>
+      <div class="stat-box"><span>הוצאות החודש במרחב</span><strong>${formatMoney(monthSpent)}</strong><small>${monthCredit > 0 ? `כולל ${formatMoney(monthCredit)} בשובר/קרדיט` : `${openExpenses.length} הוצאות פתוחות`}</small></div>
       <div class="stat-box"><span>ברשימת הקניות</span><strong>${openShopCount}</strong><small>פריטים לקנות בסופר</small></div>
       <div class="stat-box"><span>משימות וחשבונות</span><strong>${openTasks.length}</strong><small>ממתינים לביצוע</small></div>
       <div class="stat-box"><span>מרחבי טיולים</span><strong>${activeTripsCount}</strong><small>${home ? 'הבית + טיולים' : ''}</small></div>
@@ -206,7 +209,7 @@ export function renderOverview() {
               <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
                 <div class="row-main">
                   <strong>${esc(e.title)}</strong>
-                  <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${personName(e.paid_by)}</span> · ${esc(e.category)} ·${formatShortDate(e.expense_date)}</small>
+                  <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${e.paid_by === 'credit' ? '🎟️ שובר / קרדיט' : personName(e.paid_by)}</span> · ${esc(e.category)} · ${formatShortDate(e.expense_date)}</small>
                 </div>
                 <div class="row-end">
                   <b>${formatMoney(e.amount_ils)}</b>

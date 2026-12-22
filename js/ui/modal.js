@@ -119,6 +119,7 @@ export function openCategoryExpensesModal(category, monthYM = null) {
   const total = expenses.reduce((s, e) => s + num(e.amount_ils), 0);
   const tomerPaid = expenses.filter(e => e.paid_by === 'tomer').reduce((s, e) => s + num(e.amount_ils), 0);
   const meitavPaid = expenses.filter(e => e.paid_by === 'meitav').reduce((s, e) => s + num(e.amount_ils), 0);
+  const creditPaid = expenses.filter(e => e.paid_by === 'credit').reduce((s, e) => s + num(e.amount_ils), 0);
 
   let periodLabel = activeSpace.name;
   if (activeSpace.is_home && monthYM) {
@@ -138,6 +139,7 @@ export function openCategoryExpensesModal(category, monthYM = null) {
       <div class="cat-modal-payers">
         <span class="cat-payer-chip role-tomer">תומר שילם ${formatMoney(tomerPaid)}</span>
         <span class="cat-payer-chip role-meitav">מיטב שילם ${formatMoney(meitavPaid)}</span>
+        ${creditPaid > 0 ? `<span class="cat-payer-chip role-credit">🎟️ שובר / קרדיט ${formatMoney(creditPaid)}</span>` : ''}
       </div>
     </div>
 
@@ -148,8 +150,8 @@ export function openCategoryExpensesModal(category, monthYM = null) {
               <div class="row-main">
                 <strong>${esc(e.title)}</strong>
                 <small>
-                  <span class="payer-pill paid-by-${esc(e.paid_by)}">שילם ${personName(e.paid_by)}</span>
-                  ${formatShortDate(e.expense_date)} · תומר ${round2(e.split_tomer_pct)}%
+                  <span class="payer-pill paid-by-${esc(e.paid_by)}">${e.paid_by === 'credit' ? '🎟️ שובר / קרדיט' : `שילם ${personName(e.paid_by)}`}</span>
+                  ${formatShortDate(e.expense_date)}${e.paid_by === 'credit' ? ' · ללא התחשבנות' : ` · תומר ${round2(e.split_tomer_pct)}%`}
                   ${e.period_id ? '<span class="cat-archive-pill">🔒 ארכיון</span>' : ''}
                 </small>
               </div>
@@ -170,7 +172,6 @@ export function openCategoryExpensesModal(category, monthYM = null) {
     </div>
   `);
 }
-
 
 /**
  * הקפצת פתק ממו או שדרוג למשתמש המחובר עם כפתור השתקה ("אל תקפיץ לי יותר").
@@ -198,7 +199,7 @@ export function openSurprisePopupModal(memo, onAfterUpdate) {
 }
 
 /**
- * טופס הוספה / עריכה של הוצאה: קומפקטי, מותאם אייפון, עם פרצופים, סליידר זוגי ונעילה רכה לארכיון.
+ * טופס הוספה / עריכה של הוצאה: קומפקטי, מותאם אייפון, עם פרצופים, שובר/קרדיט, סליידר זוגי ונעילה רכה לארכיון.
  */
 export function openExpenseModal(preset = {}, editExpense = null, onSaved = null) {
   const activeSpace = getActiveSpace();
@@ -231,7 +232,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     tomer_pct: 50
   };
 
-  let tomerPct = Math.min(100, Math.max(0, data.tomer_pct));
+  let tomerPct = editExpense?.paid_by === 'credit' ? 50 : Math.min(100, Math.max(0, data.tomer_pct));
   let userPickedCategory = Boolean(editExpense || preset.category);
   let exactRole = null; // 'tomer' | 'meitav' | null
   let financialLocked = isArchivedExpense;
@@ -314,6 +315,11 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
             <span class="sw-payer-name">מיטב</span>
             <span class="sw-payer-check" aria-hidden="true">✓</span>
           </button>
+          <button type="button" class="sw-payer-card sw-payer-credit role-credit ${data.paid_by === 'credit' ? 'on' : ''}" data-paid="credit">
+            <span class="sw-avatar role-credit" aria-hidden="true">🎟️</span>
+            <span class="sw-payer-name">שובר / קרדיט <small class="sw-payer-sub">(וולט, BuyMe, מתנה)</small></span>
+            <span class="sw-payer-check" aria-hidden="true">✓</span>
+          </button>
         </div>
       </div>
 
@@ -352,6 +358,11 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
         <div class="sw-debt-line" id="split-debt-line"></div>
       </div>
 
+      <div class="sw-credit-note" id="sw-credit-note" hidden>
+        <strong>🎟️ נרשם במעקב ההוצאות והקטגוריות בלבד</strong>
+        <span>ללא חלוקה וללא השפעה על המאזן הזוגי.</span>
+      </div>
+
       <div class="form-actions sw-sticky-actions">
         <button type="submit" class="btn btn-primary" id="save-exp-btn" style="flex:1;justify-content:center">שמירת הוצאה</button>
         <button type="button" class="btn btn-ghost" data-action="close">ביטול</button>
@@ -364,6 +375,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   const catGrid = document.getElementById('sw-cat-grid');
   const payerSection = document.getElementById('sw-payer-section');
   const splitSection = document.getElementById('sw-split-section');
+  const creditNote = document.getElementById('sw-credit-note');
   const fxBox = document.getElementById('fx-box');
   const slider = document.getElementById('sw-split-slider');
   const snapHalfBtn = document.getElementById('sw-snap-half');
@@ -425,6 +437,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     fxBox.classList.toggle('is-locked-block', financialLocked);
     payerSection.classList.toggle('is-locked-block', financialLocked);
     splitSection.classList.toggle('is-locked-block', financialLocked);
+    creditNote.classList.toggle('is-locked-block', financialLocked);
 
     form.querySelectorAll('#sw-payer-cards button, #sw-snap-half, #sw-snap-tomer, #sw-snap-meitav, #sw-share-tomer, #sw-share-meitav')
       .forEach(btn => { btn.disabled = financialLocked; });
@@ -513,6 +526,14 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     shareMeitavBtn.classList.toggle('is-zero', meitavPct === 0);
 
     const paidBy = form.paid_by.value;
+    const isCredit = paidBy === 'credit';
+    splitSection.hidden = isCredit;
+    creditNote.hidden = !isCredit;
+    if (isCredit) {
+      exactRole = null;
+      exactBox.hidden = true;
+    }
+
     const debtLineEl = document.getElementById('split-debt-line');
     if (isArchivedExpense) {
       debtLineEl.textContent = 'מחזור סגור · השמירה לא תשנה את המאזן הפתוח';
@@ -522,7 +543,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
       debtLineEl.textContent = meitavPart > 0.01
         ? `מיטב חייב/ת לתומר ${formatMoney(meitavPart)}`
         : 'הוצאה אישית של תומר (ללא שינוי במאזן)';
-    } else {
+    } else if (paidBy === 'meitav') {
       debtLineEl.textContent = tomerPart > 0.01
         ? `תומר חייב למיטב ${formatMoney(tomerPart)}`
         : 'הוצאה אישית של מיטב (ללא שינוי במאזן)';
@@ -663,13 +684,14 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
       const amountOrig = num(form.amount.value);
       const rate = currency === 'ILS' ? 1 : (num(form.fx_rate.value) || null);
       const amountIls = currency === 'ILS' ? amountOrig : (num(form.amount_ils.value) || amountOrig);
-      const pct = Math.min(100, Math.max(0, round2(tomerPct)));
+      const paidBy = form.paid_by.value;
+      const pct = paidBy === 'credit' ? 0 : Math.min(100, Math.max(0, round2(tomerPct)));
 
       payload = {
         space_id: editExpense ? editExpense.space_id : activeSpace.id,
         title: fd.get('title').trim(),
         category: fd.get('category'),
-        paid_by: form.paid_by.value,
+        paid_by: paidBy,
         amount_original: amountOrig,
         currency,
         fx_rate: rate,
