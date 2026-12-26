@@ -1,7 +1,14 @@
+import { EXPENSE_CATEGORIES } from '../config.js';
 import { state, getActiveSpace, personName } from '../state.js';
 import { esc, num, round2, formatMoney, formatShortDate, calcNetTomer, getDebtSummary } from '../utils.js';
 
 const expandedPeriodIds = new Set();
+
+let lastSpaceId = null;
+let isFilterPanelOpen = false;
+let searchQuery = '';
+let filterCategory = 'all';
+let filterPayer = 'all'; // 'all' | 'tomer' | 'meitav' | 'credit'
 
 function renderExpenseRow(e, { allowDelete = true } = {}) {
   return `
@@ -26,9 +33,31 @@ function renderExpenseRow(e, { allowDelete = true } = {}) {
   `;
 }
 
+function matchesExpense(e) {
+  if (filterPayer !== 'all' && e.paid_by !== filterPayer) return false;
+  if (filterCategory !== 'all' && e.category !== filterCategory) return false;
+
+  const q = searchQuery.trim().toLowerCase();
+  if (!q) return true;
+
+  const payerLabel = personName(e.paid_by).toLowerCase();
+  const creditAliases = e.paid_by === 'credit' ? ' שובר קרדיט ביימי buyme מתנה' : '';
+  const haystack = `${e.title || ''} ${e.category || ''} ${payerLabel}${creditAliases} ${e.amount_ils ?? ''} ${formatShortDate(e.expense_date)}`.toLowerCase();
+  return haystack.includes(q);
+}
+
 export function renderMoney() {
   const space = getActiveSpace();
   if (!space) return;
+
+  // איפוס חיפוש, פילטרים ומצב פתיחה כשעוברים בין מרחבים (הבית / טיול)
+  if (lastSpaceId !== space.id) {
+    lastSpaceId = space.id;
+    isFilterPanelOpen = false;
+    searchQuery = '';
+    filterCategory = 'all';
+    filterPayer = 'all';
+  }
 
   const allSpaceExpenses = state.expenses.filter(e => e.space_id === space.id);
   const openExpenses = allSpaceExpenses.filter(e => !e.period_id);
@@ -56,64 +85,251 @@ export function renderMoney() {
         ${isArchivedTrip ? '' : '<button class="btn btn-primary" data-action="add-expense">+ הוצאה חדשה</button>'}
         ${isArchivedTrip ? '' : '<button class="btn btn-accent" data-action="reset-period">סגירת מחזור ואיפוס</button>'}
         <button class="btn btn-ghost" data-action="export-csv">ייצוא CSV 📥</button>
+        ${allSpaceExpenses.length ? `
+          <button
+            type="button"
+            class="btn btn-ghost money-filter-toggle ${isFilterPanelOpen ? 'is-open' : ''}"
+            id="money-filter-toggle"
+            aria-expanded="${isFilterPanelOpen}"
+            aria-controls="money-filter-card"
+          >🔍 חיפוש וסינון</button>
+        ` : ''}
       </div>
     </div>
 
-    <div class="card">
-      <h3>${isArchivedTrip ? `כל הוצאות הטיול (${displayedExpenses.length})` : `הוצאות פתוחות (${displayedExpenses.length})`}</h3>
-      ${displayedExpenses.length
-        ? displayedExpenses.map(e => renderExpenseRow(e, { allowDelete: !isArchivedTrip })).join('')
-        : '<p class="muted">אין הוצאות פתוחות במחזור זה.</p>'}
-    </div>
-
-    ${spacePeriods.length ? `
-      <div class="card" style="margin-top:16px">
-        <h3>ארכיון מחזורים שנסגרו</h3>
-        <div class="archive-accordion">
-          ${spacePeriods.map(p => {
-            const pid = String(p.id);
-            const isOpen = expandedPeriodIds.has(pid);
-            const periodExpenses = allSpaceExpenses.filter(e => String(e.period_id) === pid);
-            const periodTotal = periodExpenses.reduce((s, e) => s + num(e.amount_ils), 0);
-            const settledDate = p.settled_at ? formatShortDate(p.settled_at.slice(0, 10)) : '';
-
-            return `
-              <div class="archive-item ${isOpen ? 'is-open' : ''}">
-                <button type="button" class="archive-toggle" data-period-id="${esc(pid)}" aria-expanded="${isOpen}">
-                  <div class="archive-head-main">
-                    <strong>${esc(p.title)}</strong>
-                    <small>נסגר בתאריך ${settledDate} · ${periodExpenses.length} הוצאות · סה״כ ${formatMoney(periodTotal)}</small>
-                  </div>
-                  <div class="archive-head-end">
-                    <span class="tag ok">${p.settled_by === 'even' ? 'מאוזן' : `נסגר ע״י ${personName(p.settled_by)} (${formatMoney(p.net_amount_ils)})`}</span>
-                    <span class="archive-chevron" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                    </span>
-                  </div>
-                </button>
-                ${isOpen ? `
-                  <div class="archive-body">
-                    ${periodExpenses.length
-                      ? periodExpenses.map(e => renderExpenseRow(e, { allowDelete: false })).join('')
-                      : '<p class="muted" style="padding:10px 4px">אין הוצאות משויכות למחזור זה.</p>'}
-                  </div>
-                ` : ''}
-              </div>
-            `;
-          }).join('')}
+    ${allSpaceExpenses.length ? `
+      <div class="card money-filter-card" id="money-filter-card" ${isFilterPanelOpen ? '' : 'hidden'}>
+        <div class="money-search-wrap">
+          <span class="money-search-icon" aria-hidden="true">🔍</span>
+          <input
+            type="text"
+            id="money-search-input"
+            class="money-search-input"
+            enterkeyhint="search"
+            autocomplete="off"
+            value="${esc(searchQuery)}"
+            placeholder="חיפוש לפי תיאור, קטגוריה, משלם או סכום..."
+            aria-label="חיפוש הוצאות"
+          >
+          <button type="button" id="money-search-clear" class="money-search-clear" aria-label="ניקוי חיפוש" ${searchQuery ? '' : 'hidden'}>✕</button>
         </div>
+
+        <div class="money-filter-controls">
+          <div class="money-payer-pills" id="money-payer-pills" role="group" aria-label="סינון לפי משלם">
+            <button type="button" class="money-pill ${filterPayer === 'all' ? 'on' : ''}" data-payer="all">הכל</button>
+            <button type="button" class="money-pill role-tomer ${filterPayer === 'tomer' ? 'on' : ''}" data-payer="tomer">תומר</button>
+            <button type="button" class="money-pill role-meitav ${filterPayer === 'meitav' ? 'on' : ''}" data-payer="meitav">מיטב</button>
+            <button type="button" class="money-pill role-credit ${filterPayer === 'credit' ? 'on' : ''}" data-payer="credit">🎟️ שובר</button>
+          </div>
+
+          <select id="money-cat-filter" class="money-cat-select" aria-label="סינון לפי קטגוריה">
+            <option value="all" ${filterCategory === 'all' ? 'selected' : ''}>כל הקטגוריות</option>
+            ${EXPENSE_CATEGORIES.map(c => `<option value="${esc(c)}" ${filterCategory === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div id="money-filter-summary" class="money-filter-summary" hidden></div>
       </div>
     ` : ''}
+
+    <div class="card">
+      <h3 id="money-list-heading"></h3>
+      <div id="money-expenses-list"></div>
+    </div>
+
+    <div id="money-archive-wrap"></div>
   `;
 
-  viewEl.querySelectorAll('.archive-toggle').forEach(btn => {
-    btn.onclick = () => {
-      const y = window.scrollY;
-      const pid = btn.dataset.periodId;
-      if (expandedPeriodIds.has(pid)) expandedPeriodIds.delete(pid);
-      else expandedPeriodIds.add(pid);
-      renderMoney();
-      window.scrollTo(0, y);
+  const filterToggleBtn = document.getElementById('money-filter-toggle');
+  const filterCard = document.getElementById('money-filter-card');
+  const searchInput = document.getElementById('money-search-input');
+  const searchClear = document.getElementById('money-search-clear');
+  const payerPills = document.getElementById('money-payer-pills');
+  const catSelect = document.getElementById('money-cat-filter');
+  const summaryEl = document.getElementById('money-filter-summary');
+  const headingEl = document.getElementById('money-list-heading');
+  const listEl = document.getElementById('money-expenses-list');
+  const archiveWrap = document.getElementById('money-archive-wrap');
+
+  const syncToggleBtnState = hasFilter => {
+    if (!filterToggleBtn) return;
+    filterToggleBtn.classList.toggle('is-open', isFilterPanelOpen);
+    filterToggleBtn.classList.toggle('has-filter', hasFilter);
+    filterToggleBtn.setAttribute('aria-expanded', String(isFilterPanelOpen));
+    filterToggleBtn.textContent = hasFilter ? '🔍 סינון פעיל' : '🔍 חיפוש וסינון';
+  };
+
+  const updateFilteredLists = () => {
+    const hasFilter = Boolean(searchQuery.trim() || filterCategory !== 'all' || filterPayer !== 'all');
+    syncToggleBtnState(hasFilter);
+
+    const filteredDisplayed = hasFilter ? displayedExpenses.filter(matchesExpense) : displayedExpenses;
+
+    // כותרת ורשימת הוצאות פתוחות (או כלל הטיול בארכיון)
+    const baseTitle = isArchivedTrip ? 'כל הוצאות הטיול' : 'הוצאות פתוחות';
+    headingEl.textContent = hasFilter
+      ? `${baseTitle} (${filteredDisplayed.length} מתוך ${displayedExpenses.length})`
+      : `${baseTitle} (${displayedExpenses.length})`;
+
+    if (filteredDisplayed.length) {
+      listEl.innerHTML = filteredDisplayed.map(e => renderExpenseRow(e, { allowDelete: !isArchivedTrip })).join('');
+    } else if (hasFilter && displayedExpenses.length) {
+      listEl.innerHTML = '<p class="muted">לא נמצאו הוצאות פתוחות שתואמות לסינון.</p>';
+    } else {
+      listEl.innerHTML = '<p class="muted">אין הוצאות פתוחות במחזור זה.</p>';
+    }
+
+    // חישוב ורינדור ארכיון המחזורים הסגורים (כולל סינון אוטומטי בחיפוש)
+    let matchedArchiveCount = 0;
+    let matchedArchiveTotal = 0;
+
+    if (spacePeriods.length) {
+      const periodsData = spacePeriods.map(p => {
+        const pid = String(p.id);
+        const allPeriodExpenses = allSpaceExpenses.filter(e => String(e.period_id) === pid);
+        const visibleExpenses = hasFilter ? allPeriodExpenses.filter(matchesExpense) : allPeriodExpenses;
+        if (hasFilter) {
+          matchedArchiveCount += visibleExpenses.length;
+          matchedArchiveTotal += visibleExpenses.reduce((s, e) => s + num(e.amount_ils), 0);
+        }
+        return { p, pid, allPeriodExpenses, visibleExpenses };
+      });
+
+      const shownPeriods = hasFilter ? periodsData.filter(x => x.visibleExpenses.length > 0) : periodsData;
+
+      archiveWrap.innerHTML = `
+        <div class="card" style="margin-top:16px">
+          <h3>ארכיון מחזורים שנסגרו${hasFilter && matchedArchiveCount > 0 ? ` (${matchedArchiveCount} תואמות)` : ''}</h3>
+          ${shownPeriods.length ? `
+            <div class="archive-accordion">
+              ${shownPeriods.map(({ p, pid, allPeriodExpenses, visibleExpenses }) => {
+                const isOpen = hasFilter ? true : expandedPeriodIds.has(pid);
+                const periodTotal = visibleExpenses.reduce((s, e) => s + num(e.amount_ils), 0);
+                const settledDate = p.settled_at ? formatShortDate(p.settled_at.slice(0, 10)) : '';
+                const countText = hasFilter
+                  ? `${visibleExpenses.length} מתוך ${allPeriodExpenses.length} הוצאות`
+                  : `${allPeriodExpenses.length} הוצאות`;
+
+                return `
+                  <div class="archive-item ${isOpen ? 'is-open' : ''}">
+                    <button type="button" class="archive-toggle" data-period-id="${esc(pid)}" aria-expanded="${isOpen}">
+                      <div class="archive-head-main">
+                        <strong>${esc(p.title)}</strong>
+                        <small>נסגר בתאריך ${settledDate} · ${countText} · סה״כ ${formatMoney(periodTotal)}</small>
+                      </div>
+                      <div class="archive-head-end">
+                        <span class="tag ok">${p.settled_by === 'even' ? 'מאוזן' : `נסגר ע״י ${personName(p.settled_by)} (${formatMoney(p.net_amount_ils)})`}</span>
+                        <span class="archive-chevron" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                        </span>
+                      </div>
+                    </button>
+                    ${isOpen ? `
+                      <div class="archive-body">
+                        ${visibleExpenses.length
+                          ? visibleExpenses.map(e => renderExpenseRow(e, { allowDelete: false })).join('')
+                          : '<p class="muted" style="padding:10px 4px">אין הוצאות משויכות למחזור זה.</p>'}
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : '<p class="muted">לא נמצאו הוצאות תואמות במחזורים הסגורים.</p>'}
+        </div>
+      `;
+
+      archiveWrap.querySelectorAll('.archive-toggle').forEach(btn => {
+        btn.onclick = () => {
+          if (hasFilter) return;
+          const y = window.scrollY;
+          const pid = btn.dataset.periodId;
+          if (expandedPeriodIds.has(pid)) expandedPeriodIds.delete(pid);
+          else expandedPeriodIds.add(pid);
+          updateFilteredLists();
+          window.scrollTo(0, y);
+        };
+      });
+    } else {
+      archiveWrap.innerHTML = '';
+    }
+
+    // פס סיכום תוצאות הסינון
+    if (summaryEl) {
+      if (!hasFilter) {
+        summaryEl.hidden = true;
+      } else {
+        const totalMatchedCount = filteredDisplayed.length + matchedArchiveCount;
+        const totalMatchedSum = filteredDisplayed.reduce((s, e) => s + num(e.amount_ils), 0) + matchedArchiveTotal;
+        const countLabel = totalMatchedCount === 1 ? 'הוצאה אחת' : `${totalMatchedCount} הוצאות`;
+        summaryEl.hidden = false;
+        summaryEl.innerHTML = `
+          <span>נמצאו <strong>${countLabel}</strong> · סה״כ <strong>${formatMoney(totalMatchedSum)}</strong></span>
+          <button type="button" class="money-filter-reset" id="money-filter-reset">נקה סינון ✕</button>
+        `;
+        document.getElementById('money-filter-reset').onclick = () => {
+          searchQuery = '';
+          filterCategory = 'all';
+          filterPayer = 'all';
+          if (searchInput) searchInput.value = '';
+          if (searchClear) searchClear.hidden = true;
+          if (catSelect) catSelect.value = 'all';
+          payerPills?.querySelectorAll('.money-pill').forEach(b => b.classList.toggle('on', b.dataset.payer === 'all'));
+          updateFilteredLists();
+        };
+      }
+    }
+  };
+
+  if (filterToggleBtn && filterCard) {
+    filterToggleBtn.onclick = () => {
+      isFilterPanelOpen = !isFilterPanelOpen;
+      filterCard.hidden = !isFilterPanelOpen;
+      const hasFilter = Boolean(searchQuery.trim() || filterCategory !== 'all' || filterPayer !== 'all');
+      syncToggleBtnState(hasFilter);
     };
-  });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      searchQuery = searchInput.value;
+      if (searchClear) searchClear.hidden = !searchQuery;
+      updateFilteredLists();
+    });
+    searchInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        searchInput.blur();
+      }
+    });
+  }
+
+  if (searchClear) {
+    searchClear.onclick = () => {
+      searchQuery = '';
+      searchInput.value = '';
+      searchClear.hidden = true;
+      updateFilteredLists();
+      searchInput.focus();
+    };
+  }
+
+  if (payerPills) {
+    payerPills.querySelectorAll('.money-pill').forEach(btn => {
+      btn.onclick = () => {
+        filterPayer = btn.dataset.payer;
+        payerPills.querySelectorAll('.money-pill').forEach(b => b.classList.toggle('on', b === btn));
+        updateFilteredLists();
+      };
+    });
+  }
+
+  if (catSelect) {
+    catSelect.onchange = () => {
+      filterCategory = catSelect.value;
+      updateFilteredLists();
+    };
+  }
+
+  updateFilteredLists();
 }

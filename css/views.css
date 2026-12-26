@@ -719,3 +719,161 @@
   border-color: #E7C98F;
   color: #7A4B00;
 }
+
+
+/* שורת חיפוש ופילטרים בטאב כספים */
+.money-filter-card {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.money-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.money-search-icon {
+  position: absolute;
+  inset-inline-start: 12px;
+  font-size: 14px;
+  pointer-events: none;
+  opacity: 0.65;
+}
+.money-search-input {
+  width: 100%;
+  padding: 10px 38px 10px 36px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-linen);
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.money-search-input:focus {
+  outline: none;
+  border-color: var(--theme-main);
+  background: var(--bg-paper);
+}
+.money-search-clear {
+  position: absolute;
+  inset-inline-end: 8px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg-soft);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+.money-filter-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.money-payer-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.money-pill {
+  border: 1px solid var(--line);
+  background: var(--bg-linen);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.money-pill.on {
+  background: var(--theme-main);
+  border-color: var(--theme-main);
+  color: #fff;
+}
+.money-pill.role-tomer.on {
+  background: var(--tomer-color);
+  border-color: var(--tomer-color);
+  color: #fff;
+}
+.money-pill.role-meitav.on {
+  background: var(--meitav-color);
+  border-color: var(--meitav-color);
+  color: #fff;
+}
+.money-pill.role-credit.on {
+  background: #B97B1C;
+  border-color: #B97B1C;
+  color: #fff;
+}
+.money-cat-select {
+  min-width: 148px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-paper);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.money-filter-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--theme-soft);
+  font-size: 13px;
+  color: var(--ink);
+}
+.money-filter-reset {
+  border: 0;
+  background: var(--bg-paper);
+  color: var(--theme-main);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (max-width: 540px) {
+  .money-cat-select {
+    width: 100%;
+  }
+}
+
+/* מצבי כפתור והסתרת פאנל חיפוש וסינון בטאב כספים */
+.money-filter-card[hidden],
+.money-filter-summary[hidden],
+.money-search-clear[hidden] {
+  display: none;
+}
+.money-filter-toggle.is-open {
+  background: var(--theme-soft);
+  border-color: var(--theme-main);
+  color: var(--theme-main);
+}
+.money-filter-toggle.has-filter {
+  background: var(--theme-main);
+  border-color: var(--theme-main);
+  color: #fff;
+}
