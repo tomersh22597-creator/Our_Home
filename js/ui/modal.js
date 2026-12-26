@@ -1,38 +1,48 @@
-import { CURRENCIES, EXPENSE_CATEGORIES, SHOP_DEPARTMENTS } from '../config.js';
-import { state, getActiveSpace, personName } from '../state.js';
+import { CURRENCIES, SHOP_DEPARTMENTS, DEFAULT_TRIP_CATEGORIES, CATEGORY_EMOJI_CHOICES } from '../config.js';
+import { state, getActiveSpace, personName, getSpaceCategories, getCategoryIcon } from '../state.js';
 import { esc, num, round2, formatMoney, formatShortDate, todayISO, buildReminders } from '../utils.js';
 import * as api from '../api.js';
 
-const CATEGORY_ICONS = {
-  'סופר': '🛒',
-  'אוכל בחוץ': '🍽️',
-  'חשבונות': '🧾',
-  'שכירות': '🏠',
-  'לבית': '🛋️',
-  'בילויים': '🎉',
-  'נסיעות': '✈️',
-  'אחר': '📌'
-};
-
 const CATEGORY_KEYWORDS = [
+  // קטגוריות בית
   { cat: 'סופר', words: ['סופר', 'שופרסל', 'רמי לוי', 'ויקטורי', 'יוחננוף', 'מכולת', 'ירקות', 'פירות', 'חצי חינם', 'קרפור', 'am:pm', 'אושר עד', 'קניות'] },
-  { cat: 'אוכל בחוץ', words: ['וולט', 'wolt', 'מסעדה', 'קפה', 'ארומה', 'פיצה', 'סושי', 'המבורגר', 'פלאפל', 'שווארמה', 'אוכל', 'ארוחת', 'מאפיה', 'גלידה', 'תן ביס'] },
+  { cat: 'אוכל בחוץ', words: ['וולט', 'wolt', 'מסעדה', 'קפה', 'ארומה', 'פיצה', 'סושי', 'המבורגר', 'פלאפל', 'שווארמה', 'אוכל', 'ארוחת', 'מאפיה', 'גלידה', 'תן ביס', 'בורגר'] },
   { cat: 'חשבונות', words: ['חשמל', 'מים', 'ארנונה', 'גז', 'ועד', 'אינטרנט', 'סלולר', 'כבלים', 'ביטוח', 'נטפליקס', 'ספוטיפיי', 'חשבון'] },
   { cat: 'שכירות', words: ['שכירות', 'שכר דירה', 'משכנתא'] },
   { cat: 'לבית', words: ['איקאה', 'ikea', 'ניקיון', 'לבית', 'מצעים', 'ריהוט', 'הום סנטר', 'אייס', 'טמבור', 'מנקה'] },
-  { cat: 'בילויים', words: ['סרט', 'קולנוע', 'בר', 'פאב', 'הופעה', 'בילוי', 'כרטיס', 'טיול יום', 'באולינג', 'ספא'] },
-  { cat: 'נסיעות', words: ['דלק', 'חניה', 'פנגו', 'סלופארק', 'מונית', 'גט', 'gett', 'רכבת', 'אוטובוס', 'רב קו', 'טיסה', 'מלון', 'אובר', 'uber', 'כביש 6'] }
+  { cat: 'בילויים', words: ['סרט', 'קולנוע', 'בר', 'פאב', 'הופעה', 'בילוי', 'כרטיס', 'טיול יום', 'באולינג', 'ספא', 'תיאטרון'] },
+  { cat: 'נסיעות', words: ['דלק', 'חניה', 'פנגו', 'סלופארק', 'מונית', 'גט', 'gett', 'רכבת', 'אוטובוס', 'רב קו', 'טיסה', 'מלון', 'אובר', 'uber', 'כביש 6'] },
+  // קטגוריות טיולים
+  { cat: 'טיסות', words: ['טיסה', 'טיסות', 'אל על', 'וויז', 'wizz', 'כבודה', 'מזוודה', 'מושב', 'flight', 'שדה תעופה'] },
+  { cat: 'לינה', words: ['מלון', 'ריזורט', 'הוסטל', 'לינה', 'airbnb', 'בוקינג', 'booking', 'חדר', 'וילה', 'צימר', 'hotel'] },
+  { cat: 'אוכל ושתייה', words: ['מסעדה', 'קפה', 'בר', 'פאב', 'ארוחת', 'אוכל', 'שתייה', 'בירה', 'קוקטייל', 'גלידה', 'מאפיה', 'שוק אוכל', '7-eleven', 'סבן אילבן', 'שייק'] },
+  { cat: 'תחבורה', words: ['מונית', 'אובר', 'uber', 'גראב', 'grab', 'בולט', 'bolt', 'רכבת', 'מעבורת', 'אוטובוס', 'טוקטוק', 'דלק', 'חניה', 'השכרת רכב', 'הסעה', 'שאטל'] },
+  { cat: 'אטרקציות', words: ['אטרקציה', 'סיור', 'מוזיאון', 'כרטיס', 'שייט', 'שנורקל', 'צלילה', 'ספא', 'מסאז', 'הופעה', 'מחזמר', 'פארק', 'כניסה'] },
+  { cat: 'שופינג', words: ['שופינג', 'קניות', 'מזכרת', 'מזכרות', 'בגדים', 'נעליים', 'שוק', 'קניון', 'מתנה'] },
+  { cat: 'ביטוח ולוגיסטיקה', words: ['ביטוח', 'esim', 'סים', 'ויזה', 'כביסה', 'שמירת חפצים', 'פארם', 'תרופות', 'מתאם'] }
 ];
 
 const modalEl = () => document.getElementById('modal');
 const titleEl = () => document.getElementById('modal-title');
 const bodyEl = () => document.getElementById('modal-body');
 
-function detectCategoryFromTitle(text) {
+function detectCategoryFromTitle(text, spaceCategories = []) {
   const lower = (text || '').trim().toLowerCase();
   if (lower.length < 2) return null;
+
+  const availableNames = spaceCategories.map(c => c.name);
+
+  // 1. התאמה ישירה לשם קטגוריה שהמשתמש הגדיר במרחב (למשל "פארם", "קפה", "מתנות")
+  const byLongest = [...availableNames]
+    .filter(n => n !== 'אחר' && n.length >= 2)
+    .sort((a, b) => b.length - a.length);
+  for (const name of byLongest) {
+    if (lower.includes(name.toLowerCase())) return name;
+  }
+
+  // 2. התאמה לפי מילות מפתח רק לקטגוריות שבאמת קיימות במרחב הפעיל
   for (const rule of CATEGORY_KEYWORDS) {
-    if (EXPENSE_CATEGORIES.includes(rule.cat) && rule.words.some(w => lower.includes(w))) {
+    if (availableNames.includes(rule.cat) && rule.words.some(w => lower.includes(w))) {
       return rule.cat;
     }
   }
@@ -127,7 +137,7 @@ export function openCategoryExpensesModal(category, monthYM = null) {
     periodLabel = new Date(y, m - 1, 1).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
   }
 
-  const icon = CATEGORY_ICONS[category] || '📌';
+  const icon = getCategoryIcon(category, activeSpace);
   const countLabel = expenses.length === 1 ? 'הוצאה אחת' : `${expenses.length} הוצאות`;
 
   openModal(`${icon} ${category} · ${periodLabel}`, `
@@ -199,10 +209,17 @@ export function openSurprisePopupModal(memo, onAfterUpdate) {
 }
 
 /**
- * טופס הוספה / עריכה של הוצאה: קומפקטי, מותאם אייפון, עם פרצופים, שובר/קרדיט, סליידר זוגי ונעילה רכה לארכיון.
+ * טופס הוספה / עריכה של הוצאה: קטגוריות דינאמיות פר-מרחב, פרצופים, שובר/קרדיט, סליידר זוגי ונעילה רכה לארכיון.
  */
 export function openExpenseModal(preset = {}, editExpense = null, onSaved = null) {
   const activeSpace = getActiveSpace();
+  const targetSpace = (editExpense
+    ? state.spaces.find(s => String(s.id) === String(editExpense.space_id))
+    : activeSpace) || activeSpace;
+
+  let spaceCats = getSpaceCategories(targetSpace);
+  const defaultCat = spaceCats[0]?.name || 'אחר';
+
   const isArchivedExpense = Boolean(editExpense?.period_id);
   const archivedPeriod = isArchivedExpense
     ? state.periods.find(p => String(p.id) === String(editExpense.period_id))
@@ -222,13 +239,13 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   } : {
     title: preset.title || '',
     amount: preset.amount || '',
-    currency: preset.currency || activeSpace?.default_currency || 'ILS',
+    currency: preset.currency || targetSpace?.default_currency || 'ILS',
     fx_rate: '',
     amount_ils: preset.amount || '',
     fx_pending: false,
     date: preset.date || todayISO(),
     paid_by: preset.paid_by || state.user.role,
-    category: preset.category || 'סופר',
+    category: preset.category || defaultCat,
     tomer_pct: 50
   };
 
@@ -236,6 +253,9 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   let userPickedCategory = Boolean(editExpense || preset.category);
   let exactRole = null; // 'tomer' | 'meitav' | null
   let financialLocked = isArchivedExpense;
+  let isManagingCats = false;
+  let isAddingCat = false;
+  let newCatEmoji = '🏷️';
 
   const modalTitle = editExpense
     ? (isArchivedExpense ? 'עריכת הוצאה מהארכיון' : 'עריכת הוצאה')
@@ -258,21 +278,14 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
 
       <div class="sw-hero-box">
         <div class="sw-title-row">
-          <button type="button" class="sw-cat-btn" id="sw-cat-btn" aria-expanded="false" title="בחירת קטגוריה">
-            <span id="sw-cat-icon">${CATEGORY_ICONS[data.category] || '📌'}</span>
+          <button type="button" class="sw-cat-btn" id="sw-cat-btn" aria-expanded="false" title="קטגוריה: ${esc(data.category)}">
+            <span id="sw-cat-icon">${getCategoryIcon(data.category, targetSpace)}</span>
             <span class="sw-cat-caret" aria-hidden="true">▾</span>
           </button>
           <input name="title" type="text" enterkeyhint="next" autocomplete="off" required value="${esc(data.title)}" placeholder="מה קניתם? (סופר, וולט, קפה...)">
         </div>
 
-        <div id="sw-cat-grid" class="sw-cat-grid" hidden>
-          ${EXPENSE_CATEGORIES.map(c => `
-            <button type="button" class="sw-cat-opt ${c === data.category ? 'on' : ''}" data-cat="${esc(c)}">
-              <span>${CATEGORY_ICONS[c] || '📌'}</span>
-              <small>${esc(c)}</small>
-            </button>
-          `).join('')}
-        </div>
+        <div id="sw-cat-grid" class="sw-cat-grid" hidden></div>
 
         <div class="sw-amount-row">
           <input name="amount" class="sw-amount-input" type="number" inputmode="decimal" enterkeyhint="done" step="0.01" min="0.01" required value="${data.amount}" placeholder="0.00">
@@ -424,6 +437,183 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     }
   });
 
+  const setCategory = catName => {
+    form.category.value = catName;
+    const found = spaceCats.find(c => c.name === catName);
+    document.getElementById('sw-cat-icon').textContent = found?.icon || getCategoryIcon(catName, targetSpace);
+    catBtn.title = `קטגוריה: ${catName}`;
+    catGrid.querySelectorAll('.sw-cat-opt[data-cat]').forEach(b => {
+      b.classList.toggle('on', b.dataset.cat === catName);
+    });
+  };
+
+  const renderCategoryGrid = () => {
+    const selectedCat = form.category.value;
+    const canDelete = spaceCats.length > 1;
+
+    catGrid.innerHTML = `
+      <div class="sw-cat-grid-head">
+        <span class="sw-cat-grid-label">קטגוריות · ${esc(targetSpace?.name || 'מרחב')}</span>
+        <button type="button" class="sw-cat-manage-btn ${isManagingCats ? 'on' : ''}" id="sw-cat-manage-toggle">
+          ${isManagingCats ? '✓ סיום עריכה' : '⚙️ עריכה'}
+        </button>
+      </div>
+
+      ${spaceCats.map(c => `
+        <button
+          type="button"
+          class="sw-cat-opt ${c.name === selectedCat ? 'on' : ''} ${isManagingCats ? 'is-managing' : ''}"
+          data-cat="${esc(c.name)}"
+          title="${isManagingCats ? `מחיקת ${esc(c.name)}` : esc(c.name)}"
+        >
+          ${isManagingCats && canDelete ? '<span class="sw-cat-del-badge" aria-hidden="true">✕</span>' : ''}
+          <span>${esc(c.icon)}</span>
+          <small>${esc(c.name)}</small>
+        </button>
+      `).join('')}
+
+      ${!isManagingCats ? `
+        <button type="button" class="sw-cat-opt sw-cat-add-btn ${isAddingCat ? 'on' : ''}" id="sw-cat-open-add">
+          <span>＋</span>
+          <small>חדשה</small>
+        </button>
+      ` : ''}
+
+      <div class="sw-cat-add-box" id="sw-cat-add-box" ${isAddingCat ? '' : 'hidden'}>
+        <div class="sw-cat-add-row">
+          <input
+            type="text"
+            id="sw-new-cat-name"
+            maxlength="24"
+            enterkeyhint="done"
+            autocomplete="off"
+            placeholder="שם קטגוריה חדשה (למשל: פארם, מתנות)..."
+          >
+          <button type="button" class="btn btn-primary sw-cat-save-btn" id="sw-new-cat-save">הוסף</button>
+        </div>
+        <div class="sw-emoji-row" id="sw-emoji-row" role="group" aria-label="בחירת אייקון לקטגוריה">
+          ${CATEGORY_EMOJI_CHOICES.map(em => `
+            <button type="button" class="sw-emoji-btn ${em === newCatEmoji ? 'on' : ''}" data-emoji="${em}">${em}</button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+
+    const manageBtn = document.getElementById('sw-cat-manage-toggle');
+    if (manageBtn) {
+      manageBtn.onclick = () => {
+        isManagingCats = !isManagingCats;
+        if (isManagingCats) isAddingCat = false;
+        renderCategoryGrid();
+      };
+    }
+
+    catGrid.querySelectorAll('.sw-cat-opt[data-cat]').forEach(btn => {
+      btn.onclick = async () => {
+        const catName = btn.dataset.cat;
+        if (isManagingCats) {
+          if (spaceCats.length <= 1) {
+            showToast('חייבת להישאר לפחות קטגוריה אחת', true);
+            return;
+          }
+          const prevCats = [...spaceCats];
+          const nextCats = spaceCats.filter(c => c.name !== catName);
+          spaceCats = nextCats;
+          if (form.category.value === catName) {
+            setCategory(nextCats[0].name);
+          }
+          renderCategoryGrid();
+          try {
+            await api.updateSpaceCategories(targetSpace.id, nextCats);
+            showToast(`הקטגוריה "${catName}" הוסרה מהרשימה`);
+          } catch (err) {
+            spaceCats = prevCats;
+            renderCategoryGrid();
+            showToast('שגיאה במחיקת קטגוריה: ' + err.message, true);
+          }
+          return;
+        }
+
+        userPickedCategory = true;
+        setCategory(catName);
+        catGrid.hidden = true;
+        catBtn.setAttribute('aria-expanded', 'false');
+      };
+    });
+
+    const openAddBtn = document.getElementById('sw-cat-open-add');
+    if (openAddBtn) {
+      openAddBtn.onclick = () => {
+        isAddingCat = !isAddingCat;
+        renderCategoryGrid();
+        if (isAddingCat) {
+          document.getElementById('sw-new-cat-name')?.focus();
+        }
+      };
+    }
+
+    const emojiRow = document.getElementById('sw-emoji-row');
+    if (emojiRow) {
+      emojiRow.querySelectorAll('.sw-emoji-btn').forEach(btn => {
+        btn.onclick = () => {
+          newCatEmoji = btn.dataset.emoji;
+          emojiRow.querySelectorAll('.sw-emoji-btn').forEach(b => b.classList.toggle('on', b === btn));
+        };
+      });
+    }
+
+    const newCatInput = document.getElementById('sw-new-cat-name');
+    const saveNewCatBtn = document.getElementById('sw-new-cat-save');
+
+    const submitNewCategory = async () => {
+      const name = (newCatInput?.value || '').trim();
+      if (!name) {
+        newCatInput?.focus();
+        return;
+      }
+      if (spaceCats.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+        showToast('קטגוריה בשם הזה כבר קיימת במרחב', true);
+        newCatInput?.focus();
+        return;
+      }
+
+      if (saveNewCatBtn) saveNewCatBtn.disabled = true;
+      const prevCats = [...spaceCats];
+      const newEntry = { name, icon: newCatEmoji || '🏷️' };
+      const otherIdx = spaceCats.findIndex(c => c.name === 'אחר');
+      const nextCats = otherIdx >= 0
+        ? [...spaceCats.slice(0, otherIdx), newEntry, ...spaceCats.slice(otherIdx)]
+        : [...spaceCats, newEntry];
+
+      try {
+        await api.updateSpaceCategories(targetSpace.id, nextCats);
+        spaceCats = nextCats;
+        isAddingCat = false;
+        newCatEmoji = '🏷️';
+        userPickedCategory = true;
+        setCategory(name);
+        catGrid.hidden = true;
+        catBtn.setAttribute('aria-expanded', 'false');
+        showToast(`הקטגוריה "${name}" נוספה למרחב`);
+      } catch (err) {
+        spaceCats = prevCats;
+        if (saveNewCatBtn) saveNewCatBtn.disabled = false;
+        showToast('שגיאה בשמירת הקטגוריה: ' + err.message, true);
+      }
+    };
+
+    if (saveNewCatBtn) saveNewCatBtn.onclick = submitNewCategory;
+    if (newCatInput) {
+      newCatInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          submitNewCategory();
+        }
+      });
+    }
+  };
+
   const applyFinancialLockUI = () => {
     form.amount.disabled = financialLocked;
     form.currency.disabled = financialLocked;
@@ -464,19 +654,12 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
     };
   }
 
-  const setCategory = cat => {
-    form.category.value = cat;
-    document.getElementById('sw-cat-icon').textContent = CATEGORY_ICONS[cat] || '📌';
-    catBtn.title = `קטגוריה: ${cat}`;
-    catGrid.querySelectorAll('.sw-cat-opt').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
-  };
-
   const syncFormUI = e => {
     if (e?.target?.name === 'amount_ils') e.target.dataset.manual = '1';
     if (e?.target?.name === 'fx_rate') delete form.amount_ils.dataset.manual;
 
     if (e?.target?.name === 'title' && !userPickedCategory) {
-      const autoCat = detectCategoryFromTitle(form.title.value);
+      const autoCat = detectCategoryFromTitle(form.title.value, spaceCats);
       if (autoCat) setCategory(autoCat);
     }
 
@@ -552,18 +735,14 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
 
   catBtn.onclick = () => {
     const nextOpen = catGrid.hidden;
+    if (nextOpen) {
+      isManagingCats = false;
+      isAddingCat = false;
+      renderCategoryGrid();
+    }
     catGrid.hidden = !nextOpen;
     catBtn.setAttribute('aria-expanded', String(nextOpen));
   };
-
-  catGrid.querySelectorAll('.sw-cat-opt').forEach(btn => {
-    btn.onclick = () => {
-      userPickedCategory = true;
-      setCategory(btn.dataset.cat);
-      catGrid.hidden = true;
-      catBtn.setAttribute('aria-expanded', 'false');
-    };
-  });
 
   form.querySelectorAll('#sw-payer-cards button').forEach(btn => {
     btn.onclick = () => {
@@ -648,11 +827,15 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
   });
 
   form.addEventListener('input', e => {
-    if (e.target === slider || e.target === exactInput) return;
+    if (e.target === slider || e.target === exactInput || e.target.id === 'sw-new-cat-name') return;
     syncFormUI(e);
   });
-  form.addEventListener('change', syncFormUI);
+  form.addEventListener('change', e => {
+    if (e.target.id === 'sw-new-cat-name') return;
+    syncFormUI(e);
+  });
 
+  renderCategoryGrid();
   syncFormUI();
   applyFinancialLockUI();
 
@@ -845,7 +1028,8 @@ export function openTripModal(onDone) {
       name: fd.get('name').trim(),
       icon: fd.get('icon').trim() || '✈️',
       is_home: false,
-      default_currency: fd.get('default_currency')
+      default_currency: fd.get('default_currency'),
+      categories: DEFAULT_TRIP_CATEGORIES
     });
     state.activeSpaceId = created.id;
     closeModal();

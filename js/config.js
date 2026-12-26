@@ -15,15 +15,34 @@ export const CURRENCIES = {
   THB: '฿ באט'
 };
 
-export const EXPENSE_CATEGORIES = [
-  'סופר',
-  'אוכל בחוץ',
-  'חשבונות',
-  'שכירות',
-  'לבית',
-  'בילויים',
-  'נסיעות',
-  'אחר'
+export const DEFAULT_HOME_CATEGORIES = [
+  { name: 'סופר', icon: '🛒' },
+  { name: 'אוכל בחוץ', icon: '🍽️' },
+  { name: 'חשבונות', icon: '🧾' },
+  { name: 'שכירות', icon: '🏠' },
+  { name: 'לבית', icon: '🛋️' },
+  { name: 'בילויים', icon: '🎉' },
+  { name: 'נסיעות', icon: '✈️' },
+  { name: 'אחר', icon: '📌' }
+];
+
+export const DEFAULT_TRIP_CATEGORIES = [
+  { name: 'טיסות', icon: '✈️' },
+  { name: 'לינה', icon: '🏨' },
+  { name: 'אוכל ושתייה', icon: '🍽️' },
+  { name: 'תחבורה', icon: '🚕' },
+  { name: 'אטרקציות', icon: '🎟️' },
+  { name: 'שופינג', icon: '🛍️' },
+  { name: 'ביטוח ולוגיסטיקה', icon: '🧳' },
+  { name: 'אחר', icon: '📌' }
+];
+
+export const EXPENSE_CATEGORIES = DEFAULT_HOME_CATEGORIES.map(c => c.name);
+
+export const CATEGORY_EMOJI_CHOICES = [
+  '🏷️', '🛒', '🍽️', '☕', '💊', '🎁', '🚗', '✈️',
+  '🏨', '🚕', '🎟️', '🛍️', '🏠', '🧾', '🛋️', '🎉',
+  '🎭', '🏋️', '💆', '🍸', '🐾', '📱', '🧳', '📌'
 ];
 
 export const SHOP_DEPARTMENTS = [

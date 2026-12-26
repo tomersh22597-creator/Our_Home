@@ -104,6 +104,23 @@ export async function updateSpace(id, payload) {
   if (error) throw error;
 }
 
+/**
+ * שמירת רשימת הקטגוריות הדינאמית עבור מרחב ספציפי (הבית / טיול).
+ */
+export async function updateSpaceCategories(spaceId, categories) {
+  const { data, error } = await supabase
+    .from('spaces')
+    .update({ categories })
+    .eq('id', spaceId)
+    .select('id, categories');
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('העדכון נחסם בהרשאות Supabase (0 שורות עודכנו בטבלת spaces)');
+  }
+  const space = state.spaces.find(s => String(s.id) === String(spaceId));
+  if (space) space.categories = categories;
+}
+
 export async function addShoppingItem(title, department) {
   const { error } = await supabase.from('shopping_items').insert({
     title,

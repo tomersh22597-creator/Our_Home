@@ -1,4 +1,3 @@
-import { EXPENSE_CATEGORIES } from '../config.js';
 import { USER_COLOR_PALETTE, state, getActiveSpace, getHomeSpace, personName } from '../state.js';
 import { esc, num, formatMoney, formatShortDate, calcNetTomer, getDebtSummary, buildReminders, todayISO } from '../utils.js';
 
@@ -98,15 +97,20 @@ export function renderOverview() {
   const paidByMeitav = cardSourceExpenses.filter(e => e.paid_by === 'meitav').reduce((s, e) => s + num(e.amount_ils), 0);
   const cardLabel = activeSpace.is_home ? 'החודש' : 'בטיול';
 
-  // התפלגות קטגוריות: לפי החודש הנבחר בבית, או כלל הוצאות הטיול במרחב טיול
+  // התפלגות קטגוריות דינאמית: אוספת כל קטגוריה שקיימת בהוצאות התקופה (כולל מותאמות אישית והיסטוריות)
   const catSourceExpenses = activeSpace.is_home
     ? allSpaceExpenses.filter(e => (e.expense_date || '').startsWith(selectedCategoryMonth))
     : allSpaceExpenses;
   const catTotal = catSourceExpenses.reduce((s, e) => s + num(e.amount_ils), 0);
-  const byCat = EXPENSE_CATEGORIES.map(cat => ({
-    cat,
-    sum: catSourceExpenses.filter(e => e.category === cat).reduce((s, e) => s + num(e.amount_ils), 0)
-  })).filter(x => x.sum > 0).sort((a, b) => b.sum - a.sum);
+  const catSums = new Map();
+  catSourceExpenses.forEach(e => {
+    const cat = e.category || 'אחר';
+    catSums.set(cat, (catSums.get(cat) || 0) + num(e.amount_ils));
+  });
+  const byCat = Array.from(catSums.entries())
+    .map(([cat, sum]) => ({ cat, sum }))
+    .filter(x => x.sum > 0)
+    .sort((a, b) => b.sum - a.sum);
   const canGoNext = selectedCategoryMonth < maxMonth;
 
   const openTasks = state.tasksAndBills.filter(t => !t.is_done);

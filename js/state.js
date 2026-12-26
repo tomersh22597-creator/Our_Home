@@ -1,3 +1,5 @@
+import { DEFAULT_HOME_CATEGORIES, DEFAULT_TRIP_CATEGORIES } from './config.js';
+
 /**
  * פלטת צבעים אישית מותאמת לקריאות גבוהה עם גופן Assistant ורקע הפשתן.
  */
@@ -43,6 +45,50 @@ export const personName = role => (
       : role === 'credit' ? 'שובר / קרדיט'
         : 'שניהם'
 );
+
+/**
+ * מחזיר את רשימת הקטגוריות הפעילות של מרחב ({ name, icon }), עם נפילה אוטומטית לתבנית בית/טיול.
+ */
+export function getSpaceCategories(space = getActiveSpace()) {
+  if (Array.isArray(space?.categories) && space.categories.length > 0) {
+    return space.categories
+      .map(c => (typeof c === 'string'
+        ? { name: c.trim(), icon: '🏷️' }
+        : { name: String(c?.name || '').trim(), icon: String(c?.icon || '🏷️').trim() || '🏷️' }))
+      .filter(c => c.name);
+  }
+  const fallback = space && space.is_home === false ? DEFAULT_TRIP_CATEGORIES : DEFAULT_HOME_CATEGORIES;
+  return fallback.map(c => ({ ...c }));
+}
+
+/**
+ * מחזיר את האימוג'י המתאים לקטגוריה במרחב (כולל גיבוי לתבניות ברירת המחדל).
+ */
+export function getCategoryIcon(catName, space = getActiveSpace()) {
+  const spaceCats = getSpaceCategories(space);
+  const found = spaceCats.find(c => c.name === catName)
+    || DEFAULT_HOME_CATEGORIES.find(c => c.name === catName)
+    || DEFAULT_TRIP_CATEGORIES.find(c => c.name === catName);
+  return found?.icon || '🏷️';
+}
+
+/**
+ * מחזיר את קטגוריות המרחב + כל קטגוריה היסטורית שעדיין מופיעה בהוצאות שלו (לגרפים ולפילטרים).
+ */
+export function getAllUsedCategories(space = getActiveSpace(), expensesList = null) {
+  const base = getSpaceCategories(space);
+  const seen = new Set(base.map(c => c.name));
+  const source = expensesList || (space ? state.expenses.filter(e => e.space_id === space.id) : []);
+
+  source.forEach(e => {
+    const name = String(e.category || '').trim();
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      base.push({ name, icon: getCategoryIcon(name, space) });
+    }
+  });
+  return base;
+}
 
 export function getColorMeta(hex) {
   return USER_COLOR_PALETTE.find(c => c.hex.toLowerCase() === String(hex || '').toLowerCase()) || USER_COLOR_PALETTE[0];

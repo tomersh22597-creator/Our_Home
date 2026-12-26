@@ -1,5 +1,4 @@
-import { EXPENSE_CATEGORIES } from '../config.js';
-import { state, getActiveSpace, personName } from '../state.js';
+import { state, getActiveSpace, personName, getAllUsedCategories } from '../state.js';
 import { esc, num, round2, formatMoney, formatShortDate, calcNetTomer, getDebtSummary } from '../utils.js';
 
 const expandedPeriodIds = new Set();
@@ -63,6 +62,11 @@ export function renderMoney() {
   const openExpenses = allSpaceExpenses.filter(e => !e.period_id);
   const isArchivedTrip = !space.is_home && space.is_archived;
 
+  const spaceCategories = getAllUsedCategories(space, allSpaceExpenses);
+  if (filterCategory !== 'all' && !spaceCategories.some(c => c.name === filterCategory)) {
+    filterCategory = 'all';
+  }
+
   const displayedExpenses = isArchivedTrip ? allSpaceExpenses : openExpenses;
   const netTomer = isArchivedTrip ? 0 : calcNetTomer(openExpenses);
   const debt = getDebtSummary(netTomer);
@@ -124,7 +128,7 @@ export function renderMoney() {
 
           <select id="money-cat-filter" class="money-cat-select" aria-label="סינון לפי קטגוריה">
             <option value="all" ${filterCategory === 'all' ? 'selected' : ''}>כל הקטגוריות</option>
-            ${EXPENSE_CATEGORIES.map(c => `<option value="${esc(c)}" ${filterCategory === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+            ${spaceCategories.map(c => `<option value="${esc(c.name)}" ${filterCategory === c.name ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}
           </select>
         </div>
 
