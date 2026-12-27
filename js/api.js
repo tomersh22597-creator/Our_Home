@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient.js';
 import { state, getHomeSpace } from './state.js';
+import { addDays, addMonths, todayISO, formatShortDate } from './utils.js';
 
 /**
  * טעינת כל נתוני הטבלאות מ-Supabase במקביל (ללא טעינה חוזרת של תמונות Storage).
@@ -201,6 +202,9 @@ export function subscribeRealtime(onChangeCallback) {
 
 export const pendingShopLocks = new Set();
 export const pendingColorLocks = new Set();
+export const pendingTaskLocks = new Set();
+
+const pendingTaskTimers = new Map();
 
 function formatSaveError(err, fallbackMsg) {
   return err?.message?.includes('הרשאות') ? err.message : fallbackMsg;
@@ -297,5 +301,66 @@ export async function toggleAllShoppingItemsOptimistic(targetChecked, renderCall
     if (onError) onError(formatSaveError(err, 'שגיאה בשמירת הסימון — בדקו חיבור לרשת'));
   } finally {
     setTimeout(() => ids.forEach(id => pendingShopLocks.delete(String(id))), 2500);
+  }
+}
+
+/**
+ * סימון משימה כבוצעה (או קידום תאריך למשימה חוזרת) עם עדכון מסך מיידי (Optimistic UI).
+ */
+export async function toggleTaskOptimistic(id, renderCallback, onInfo, onError) {
+  const task = state.tasksAndBills.find(x => String(x.id) === String(id));
+  if (!task) return;
+
+  const prevDone = task.is_done;
+  const prevDueDate = task.due_date;
+  const isRecurring = task.recurrence && task.recurrence !== 'none';
+
+  let update;
+  if (isRecurring) {
+    const baseDate = task.due_date || todayISO();
+    const nextDue = task.recurrence === 'weekly'
+      ? addDays(baseDate, 7)
+      : task.recurrence === 'bimonthly'
+        ? addMonths(baseDate, 2)
+        : addMonths(baseDate, 1);
+    update = { due_date: nextDue, is_done: false };
+    task.due_date = nextDue;
+    task.is_done = false;
+  } else {
+    const nextDone = !task.is_done;
+    update = { is_done: nextDone };
+    task.is_done = nextDone;
+  }
+
+  const key = String(id);
+  clearTimeout(pendingTaskTimers.get(key));
+  pendingTaskLocks.add(key);
+
+  if (renderCallback) renderCallback();
+  if (isRecurring && onInfo) {
+    onInfo(`המשימה החוזרת קודמה ל-${formatShortDate(update.due_date)}`);
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('tasks_and_bills')
+      .update(update)
+      .eq('id', id)
+      .select('id');
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error('העדכון נחסם בהרשאות Supabase (0 שורות עודכנו בטבלת tasks_and_bills)');
+    }
+  } catch (err) {
+    console.error('Failed to save task toggle:', err);
+    task.is_done = prevDone;
+    task.due_date = prevDueDate;
+    if (renderCallback) renderCallback();
+    if (onError) onError(formatSaveError(err, 'שגיאה בעדכון המשימה — בדקו חיבור לרשת'));
+  } finally {
+    pendingTaskTimers.set(key, setTimeout(() => {
+      pendingTaskLocks.delete(key);
+      pendingTaskTimers.delete(key);
+    }, 2500));
   }
 }

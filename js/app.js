@@ -1,6 +1,6 @@
 import { isConfigured, supabase, signInWithGoogle, signOut, verifyHouseholdUser } from './supabaseClient.js';
 import { state, getActiveSpace, getHomeSpace, applyUserColors } from './state.js';
-import { esc, calcNetTomer, addDays, addMonths, todayISO, buildReminders, exportSpaceExpensesCSV, compressImageFile } from './utils.js';
+import { esc, calcNetTomer, addMonths, todayISO, buildReminders, exportSpaceExpensesCSV, compressImageFile } from './utils.js';
 import * as api from './api.js';
 import * as modal from './ui/modal.js';
 import { renderOverview } from './ui/overviewView.js';
@@ -29,7 +29,12 @@ const notifyError = msg => modal.showToast(msg, true);
 function scheduleRealtimeSync() {
   clearTimeout(realtimeTimer);
   realtimeTimer = setTimeout(async () => {
-    if (api.pendingShopLocks?.size > 0 || api.pendingColorLocks?.size > 0) return;
+    if (
+      api.pendingShopLocks?.size > 0 ||
+      api.pendingColorLocks?.size > 0 ||
+      api.pendingTaskLocks?.size > 0
+    ) return;
+
     if (isRealtimeSyncing) {
       realtimePendingAgain = true;
       return;
@@ -119,12 +124,35 @@ function switchTab(nextTab) {
 }
 
 /**
+ * עדכון מונה ההתראות בפעמון העליון.
+ */
+function syncBellCount() {
+  const remCount = buildReminders().length;
+  const bellDot = document.getElementById('bell-count');
+  if (bellDot) {
+    bellDot.textContent = remCount;
+    bellDot.hidden = remCount === 0;
+  }
+}
+
+/**
  * רינדור מהיר של רשימת הקניות תוך שמירת מיקום הגלילה המדויק בדף.
  */
 function renderShopPreserveScroll() {
   const y = window.scrollY;
   renderShop();
   renderOverview();
+  window.scrollTo(0, y);
+}
+
+/**
+ * רינדור מהיר של טאב המשימות, הסקירה והפעמון תוך שמירת מיקום הגלילה המדויק בדף.
+ */
+function renderTasksPreserveScroll() {
+  const y = window.scrollY;
+  renderTasks();
+  renderOverview();
+  syncBellCount();
   window.scrollTo(0, y);
 }
 
@@ -197,10 +225,7 @@ function renderApp() {
   document.getElementById('hello-title').textContent = `הגיליון של ${state.user.display_name}`;
   document.getElementById('user-badge').textContent = `מחובר: ${state.user.display_name}`;
 
-  const remCount = buildReminders().length;
-  const bellDot = document.getElementById('bell-count');
-  bellDot.textContent = remCount;
-  bellDot.hidden = remCount === 0;
+  syncBellCount();
 
   // רינדור רשימת מרחבים פעילים בראש המסך
   const visibleSpaces = state.spaces.filter(s => s.is_home || !s.is_archived);
@@ -272,7 +297,7 @@ async function handleAction(action, id, dataset) {
       return;
     case 'bell':
       return modal.openRemindersModal();
-        case 'view-category':
+    case 'view-category':
       return modal.openCategoryExpensesModal(id, dataset.month || null);
     case 'upload-photo': {
       const inp = document.getElementById('photo-file');
@@ -285,7 +310,7 @@ async function handleAction(action, id, dataset) {
     case 'add-expense':
       return modal.openExpenseModal({}, null, async () => { await api.loadAllData(); renderApp(); });
     case 'edit-expense': {
-      const exp = state.expenses.find(e => e.id === id);
+      const exp = state.expenses.find(e => String(e.id) === String(id));
       if (exp) modal.openExpenseModal({}, exp, async () => { await api.loadAllData(); renderApp(); });
       return;
     }
@@ -313,7 +338,7 @@ async function handleAction(action, id, dataset) {
       });
     }
     case 'quick-add-prod': {
-      const prod = state.frequentProducts.find(p => p.id === id);
+      const prod = state.frequentProducts.find(p => String(p.id) === String(id));
       if (!prod) return;
       await api.addShoppingItem(prod.title, prod.department);
       await api.loadAllData();
@@ -326,21 +351,23 @@ async function handleAction(action, id, dataset) {
       return modal.openTaskBillModal('task', null, async () => { await api.loadAllData(); renderApp(); });
     case 'add-bill':
       return modal.openTaskBillModal('bill', null, async () => { await api.loadAllData(); renderApp(); });
+    case 'edit-task-bill': {
+      const item = state.tasksAndBills.find(i => String(i.id) === String(id));
+      if (item) {
+        modal.openTaskBillModal(item.item_type, item, async () => {
+          await api.loadAllData();
+          renderApp();
+        });
+      }
+      return;
+    }
     case 'filter-tasks':
       state.taskFilter = id;
       return renderApp();
-    case 'toggle-task': {
-      const t = state.tasksAndBills.find(i => i.id === id);
-      if (!t) return;
-      const update = t.recurrence !== 'none'
-        ? { due_date: t.recurrence === 'weekly' ? addDays(t.due_date || todayISO(), 7) : addMonths(t.due_date || todayISO(), 1) }
-        : { is_done: !t.is_done };
-      await api.saveTaskOrBill(update, id);
-      await api.loadAllData();
-      return renderApp();
-    }
+    case 'toggle-task':
+      return api.toggleTaskOptimistic(id, renderTasksPreserveScroll, modal.showToast, notifyError);
     case 'pay-bill': {
-      const bill = state.tasksAndBills.find(b => b.id === id);
+      const bill = state.tasksAndBills.find(b => String(b.id) === String(id));
       if (!bill) return;
       return modal.openExpenseModal(
         { title: bill.title, amount: bill.estimated_amount_ils || '', category: 'חשבונות', paid_by: bill.assigned_to === 'both' ? state.user.role : bill.assigned_to },
@@ -360,7 +387,7 @@ async function handleAction(action, id, dataset) {
     case 'add-trip':
       return modal.openTripModal(async () => { await api.loadAllData(); renderApp(); });
     case 'toggle-archive-trip': {
-      const trip = state.spaces.find(s => s.id === id);
+      const trip = state.spaces.find(s => String(s.id) === String(id));
       if (!trip) return;
       await api.updateSpace(id, { is_archived: !trip.is_archived });
       await api.loadAllData();
