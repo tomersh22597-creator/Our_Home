@@ -1,5 +1,5 @@
-import { state, getActiveSpace, personName, getAllUsedCategories } from '../state.js';
-import { esc, num, round2, formatMoney, formatShortDate, calcNetTomer, getDebtSummary } from '../utils.js';
+import { state, getActiveSpace, personName, getAllUsedCategories, getMyExpenseShare } from '../state.js';
+import { esc, num, formatMoney, formatShortDate, calcNetTomer, getDebtSummary } from '../utils.js';
 
 const expandedPeriodIds = new Set();
 
@@ -10,19 +10,31 @@ let filterCategory = 'all';
 let filterPayer = 'all'; // 'all' | 'tomer' | 'meitav' | 'credit'
 
 function renderExpenseRow(e, { allowDelete = true } = {}) {
+  const { myShare, myPct, isSplit } = getMyExpenseShare(e);
+  const origPart = e.currency !== 'ILS' ? ` (${formatMoney(e.amount_original, e.currency)})` : '';
+  const splitLabel = e.paid_by === 'credit'
+    ? 'ללא התחשבנות'
+    : myPct === 0
+      ? 'לא עליך'
+      : myPct === 100
+        ? 'עליך (100%)'
+        : `חלקך ${myPct}%`;
+
   return `
     <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
       <div class="row-main">
         <strong>${esc(e.title)}</strong>
         <small>
           <span class="payer-pill paid-by-${esc(e.paid_by)}">${e.paid_by === 'credit' ? '🎟️ שובר / קרדיט' : `שילם ${personName(e.paid_by)}`}</span>
-          ${esc(e.category)} · ${formatShortDate(e.expense_date)}${e.paid_by === 'credit' ? ' · ללא התחשבנות' : ` · תומר ${round2(e.split_tomer_pct)}%`}
+          ${esc(e.category)} · ${formatShortDate(e.expense_date)} · ${splitLabel}
         </small>
         ${e.fx_pending ? '<span class="tag warn" style="align-self:flex-start;margin-top:3px">ממתין להמרה לש״ח</span>' : ''}
       </div>
       <div class="row-end">
-        <b>${formatMoney(e.amount_ils)}</b>
-        ${e.currency !== 'ILS' ? `<small class="muted">מקור: ${formatMoney(e.amount_original, e.currency)}</small>` : ''}
+        <b class="expense-my-share ${myShare <= 0.005 ? 'is-zero' : ''}">${formatMoney(myShare)}</b>
+        ${isSplit
+          ? `<small class="expense-total-sub">מתוך ${formatMoney(e.amount_ils)}${origPart}</small>`
+          : (e.currency !== 'ILS' ? `<small class="expense-total-sub">מקור: ${formatMoney(e.amount_original, e.currency)}</small>` : '')}
         <div class="mini-links">
           <button data-action="edit-expense" data-id="${e.id}">עריכה</button>
           ${allowDelete ? `<button class="del" data-action="delete-row" data-table="expenses" data-id="${e.id}">מחיקה</button>` : ''}
@@ -41,7 +53,8 @@ function matchesExpense(e) {
 
   const payerLabel = personName(e.paid_by).toLowerCase();
   const creditAliases = e.paid_by === 'credit' ? ' שובר קרדיט ביימי buyme מתנה' : '';
-  const haystack = `${e.title || ''} ${e.category || ''} ${payerLabel}${creditAliases} ${e.amount_ils ?? ''} ${formatShortDate(e.expense_date)}`.toLowerCase();
+  const { myShare } = getMyExpenseShare(e);
+  const haystack = `${e.title || ''} ${e.category || ''} ${payerLabel}${creditAliases} ${e.amount_ils ?? ''} ${myShare} ${formatShortDate(e.expense_date)}`.toLowerCase();
   return haystack.includes(q);
 }
 
@@ -169,7 +182,6 @@ export function renderMoney() {
 
     const filteredDisplayed = hasFilter ? displayedExpenses.filter(matchesExpense) : displayedExpenses;
 
-    // כותרת ורשימת הוצאות פתוחות (או כלל הטיול בארכיון)
     const baseTitle = isArchivedTrip ? 'כל הוצאות הטיול' : 'הוצאות פתוחות';
     headingEl.textContent = hasFilter
       ? `${baseTitle} (${filteredDisplayed.length} מתוך ${displayedExpenses.length})`
@@ -183,7 +195,6 @@ export function renderMoney() {
       listEl.innerHTML = '<p class="muted">אין הוצאות פתוחות במחזור זה.</p>';
     }
 
-    // חישוב ורינדור ארכיון המחזורים הסגורים (כולל סינון אוטומטי בחיפוש)
     let matchedArchiveCount = 0;
     let matchedArchiveTotal = 0;
 
@@ -258,7 +269,6 @@ export function renderMoney() {
       archiveWrap.innerHTML = '';
     }
 
-    // פס סיכום תוצאות הסינון
     if (summaryEl) {
       if (!hasFilter) {
         summaryEl.hidden = true;

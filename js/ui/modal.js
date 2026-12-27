@@ -1,5 +1,5 @@
 import { CURRENCIES, SHOP_DEPARTMENTS, DEFAULT_TRIP_CATEGORIES, CATEGORY_EMOJI_CHOICES } from '../config.js';
-import { state, getActiveSpace, personName, getSpaceCategories, getCategoryIcon } from '../state.js';
+import { state, getActiveSpace, personName, getSpaceCategories, getCategoryIcon,  getMyExpenseShare } from '../state.js';
 import { esc, num, round2, formatMoney, formatShortDate, todayISO, buildReminders } from '../utils.js';
 import * as api from '../api.js';
 
@@ -180,25 +180,38 @@ export function openCategoryExpensesModal(category, monthYM = null) {
 
     <div class="cat-modal-list">
       ${expenses.length
-        ? expenses.map(e => `
-            <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
-              <div class="row-main">
-                <strong>${esc(e.title)}</strong>
-                <small>
-                  <span class="payer-pill paid-by-${esc(e.paid_by)}">${e.paid_by === 'credit' ? '🎟️ שובר / קרדיט' : `שילם ${personName(e.paid_by)}`}</span>
-                  ${formatShortDate(e.expense_date)}${e.paid_by === 'credit' ? ' · ללא התחשבנות' : ` · תומר ${round2(e.split_tomer_pct)}%`}
-                  ${e.period_id ? '<span class="cat-archive-pill">🔒 ארכיון</span>' : ''}
-                </small>
-              </div>
-              <div class="row-end">
-                <b>${formatMoney(e.amount_ils)}</b>
-                ${e.currency !== 'ILS' ? `<small class="muted">מקור: ${formatMoney(e.amount_original, e.currency)}</small>` : ''}
-                <div class="mini-links">
-                  <button type="button" data-action="edit-expense" data-id="${e.id}">עריכה</button>
+        ? expenses.map(e => {
+            const { myShare, myPct, isSplit } = getMyExpenseShare(e);
+            const origPart = e.currency !== 'ILS' ? ` (${formatMoney(e.amount_original, e.currency)})` : '';
+            const splitLabel = e.paid_by === 'credit'
+              ? 'ללא התחשבנות'
+              : myPct === 0
+                ? 'לא עליך'
+                : myPct === 100
+                  ? 'עליך (100%)'
+                  : `חלקך ${myPct}%`;
+            return `
+              <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
+                <div class="row-main">
+                  <strong>${esc(e.title)}</strong>
+                  <small>
+                    <span class="payer-pill paid-by-${esc(e.paid_by)}">${e.paid_by === 'credit' ? '🎟️ שובר / קרדיט' : `שילם ${personName(e.paid_by)}`}</span>
+                    ${formatShortDate(e.expense_date)} · ${splitLabel}
+                    ${e.period_id ? '<span class="cat-archive-pill">🔒 ארכיון</span>' : ''}
+                  </small>
+                </div>
+                <div class="row-end">
+                  <b class="expense-my-share ${myShare <= 0.005 ? 'is-zero' : ''}">${formatMoney(myShare)}</b>
+                  ${isSplit
+                    ? `<small class="expense-total-sub">מתוך ${formatMoney(e.amount_ils)}${origPart}</small>`
+                    : (e.currency !== 'ILS' ? `<small class="expense-total-sub">מקור: ${formatMoney(e.amount_original, e.currency)}</small>` : '')}
+                  <div class="mini-links">
+                    <button type="button" data-action="edit-expense" data-id="${e.id}">עריכה</button>
+                  </div>
                 </div>
               </div>
-            </div>
-          `).join('')
+            `;
+          }).join('')
         : '<p class="muted" style="padding:12px 0">אין הוצאות בקטגוריה זו בתקופה שנבחרה.</p>'}
     </div>
 
@@ -207,6 +220,7 @@ export function openCategoryExpensesModal(category, monthYM = null) {
     </div>
   `);
 }
+
 
 /**
  * הקפצת פתק ממו או שדרוג למשתמש המחובר עם כפתור השתקה ("אל תקפיץ לי יותר").

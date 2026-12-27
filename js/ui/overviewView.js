@@ -1,4 +1,4 @@
-import { USER_COLOR_PALETTE, state, getActiveSpace, getHomeSpace, personName } from '../state.js';
+import { USER_COLOR_PALETTE, state, getActiveSpace, getHomeSpace, personName, getMyExpenseShare } from '../state.js';
 import { esc, num, formatMoney, formatShortDate, calcNetTomer, getDebtSummary, buildReminders, todayISO } from '../utils.js';
 
 let openColorPickerRole = null;
@@ -77,7 +77,6 @@ export function renderOverview() {
   const currentMonth = todayISO().slice(0, 7);
   if (!selectedCategoryMonth) selectedCategoryMonth = currentMonth;
 
-  // חודש מקסימלי שניתן לדפדף אליו (החודש הנוכחי או חודש עתידי אם קיימת בו הוצאה)
   const latestExpenseMonth = allSpaceExpenses
     .map(e => (e.expense_date || '').slice(0, 7))
     .filter(Boolean)
@@ -97,7 +96,6 @@ export function renderOverview() {
   const paidByMeitav = cardSourceExpenses.filter(e => e.paid_by === 'meitav').reduce((s, e) => s + num(e.amount_ils), 0);
   const cardLabel = activeSpace.is_home ? 'החודש' : 'בטיול';
 
-  // התפלגות קטגוריות דינאמית: אוספת כל קטגוריה שקיימת בהוצאות התקופה (כולל מותאמות אישית והיסטוריות)
   const catSourceExpenses = activeSpace.is_home
     ? allSpaceExpenses.filter(e => (e.expense_date || '').startsWith(selectedCategoryMonth))
     : allSpaceExpenses;
@@ -209,18 +207,22 @@ export function renderOverview() {
       <div class="card">
         <h3>הוצאות אחרונות במרחב</h3>
         ${openExpenses.length
-          ? openExpenses.slice(0, 4).map(e => `
-              <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
-                <div class="row-main">
-                  <strong>${esc(e.title)}</strong>
-                  <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${e.paid_by === 'credit' ? '🎟️ שובר / קרדיט' : personName(e.paid_by)}</span> · ${esc(e.category)} · ${formatShortDate(e.expense_date)}</small>
+          ? openExpenses.slice(0, 4).map(e => {
+              const { myShare, isSplit } = getMyExpenseShare(e);
+              return `
+                <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
+                  <div class="row-main">
+                    <strong>${esc(e.title)}</strong>
+                    <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${e.paid_by === 'credit' ? '🎟️ שובר / קרדיט' : personName(e.paid_by)}</span> · ${esc(e.category)} · ${formatShortDate(e.expense_date)}</small>
+                  </div>
+                  <div class="row-end">
+                    <b class="expense-my-share ${myShare <= 0.005 ? 'is-zero' : ''}">${formatMoney(myShare)}</b>
+                    ${isSplit ? `<small class="expense-total-sub">מתוך ${formatMoney(e.amount_ils)}</small>` : ''}
+                    <div class="mini-links"><button data-action="edit-expense" data-id="${e.id}">עריכה</button></div>
+                  </div>
                 </div>
-                <div class="row-end">
-                  <b>${formatMoney(e.amount_ils)}</b>
-                  <div class="mini-links"><button data-action="edit-expense" data-id="${e.id}">עריכה</button></div>
-                </div>
-              </div>
-            `).join('')
+              `;
+            }).join('')
           : '<p class="muted">עדיין לא הוזנו הוצאות במרחב זה.</p>'}
       </div>
     </div>

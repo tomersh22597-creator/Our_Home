@@ -47,6 +47,27 @@ export const personName = role => (
 );
 
 /**
+ * מחשב את החלק האישי של המשתמש המחובר מתוך הוצאה (לתצוגת סכום אישי + מתוך הסה״כ).
+ */
+export function getMyExpenseShare(expense, role = state.user?.role) {
+  const total = Number(expense?.amount_ils) || 0;
+  if (expense?.paid_by === 'credit' || (role !== 'tomer' && role !== 'meitav')) {
+    return { myShare: total, myPct: 100, total, isSplit: false };
+  }
+  const tomerPct = Math.round((Number(expense?.split_tomer_pct) || 0) * 100) / 100;
+  const tomerShare = Math.round(total * tomerPct) / 100;
+  const myPct = role === 'tomer' ? tomerPct : Math.round((100 - tomerPct) * 100) / 100;
+  const myShare = role === 'tomer' ? tomerShare : Math.round((total - tomerShare) * 100) / 100;
+  return {
+    myShare,
+    myPct,
+    total,
+    isSplit: myPct < 99.99
+  };
+}
+
+
+/**
  * מחזיר את רשימת הקטגוריות הפעילות של מרחב ({ name, icon }), עם נפילה אוטומטית לתבנית בית/טיול.
  */
 export function getSpaceCategories(space = getActiveSpace()) {
