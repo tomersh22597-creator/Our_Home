@@ -10,7 +10,7 @@ let isFilterPanelOpen = false;
 let isOpenExpensesCollapsed = false;
 let searchQuery = '';
 let filterCategory = 'all';
-let filterPayer = 'all'; // 'all' | 'tomer' | 'meitav' | 'credit'
+let filterPayer = 'all'; // 'all' | 'tomer' | 'meitav' | 'both' | 'credit'
 
 function renderExpenseRow(e, { allowDelete = true } = {}) {
   const { myShare, myPct, isSplit } = getMyExpenseShare(e);
@@ -22,13 +22,18 @@ function renderExpenseRow(e, { allowDelete = true } = {}) {
       : myPct === 100
         ? 'עליך (100%)'
         : `חלקך ${myPct}%`;
+  const payerText = e.paid_by === 'credit'
+    ? '🎟️ שובר / קרדיט'
+    : e.paid_by === 'both'
+      ? '🤝 שנינו (מקוזז)'
+      : `שילם ${personName(e.paid_by)}`;
 
   return `
     <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
       <div class="row-main">
         <strong>${esc(e.title)}</strong>
         <small>
-          <span class="payer-pill paid-by-${esc(e.paid_by)}">${e.paid_by === 'credit' ? '🎟️ שובר / קרדיט' : `שילם ${personName(e.paid_by)}`}</span>
+          <span class="payer-pill paid-by-${esc(e.paid_by)}">${payerText}</span>
           ${esc(e.category)} · ${formatShortDate(e.expense_date)} · ${splitLabel}
         </small>
         ${e.fx_pending ? '<span class="tag warn" style="align-self:flex-start;margin-top:3px">ממתין להמרה לש״ח</span>' : ''}
@@ -56,8 +61,9 @@ function matchesExpense(e) {
 
   const payerLabel = personName(e.paid_by).toLowerCase();
   const creditAliases = e.paid_by === 'credit' ? ' שובר קרדיט ביימי buyme מתנה' : '';
+  const bothAliases = e.paid_by === 'both' ? ' שנינו מקוזז משותף הוראת קבע' : '';
   const { myShare } = getMyExpenseShare(e);
-  const haystack = `${e.title || ''} ${e.category || ''} ${payerLabel}${creditAliases} ${e.amount_ils ?? ''} ${myShare} ${formatShortDate(e.expense_date)}`.toLowerCase();
+  const haystack = `${e.title || ''} ${e.category || ''} ${payerLabel}${creditAliases}${bothAliases} ${e.amount_ils ?? ''} ${myShare} ${formatShortDate(e.expense_date)}`.toLowerCase();
   return haystack.includes(q);
 }
 
@@ -140,6 +146,7 @@ export function renderMoney() {
             <button type="button" class="money-pill ${filterPayer === 'all' ? 'on' : ''}" data-payer="all">הכל</button>
             <button type="button" class="money-pill role-tomer ${filterPayer === 'tomer' ? 'on' : ''}" data-payer="tomer">תומר</button>
             <button type="button" class="money-pill role-meitav ${filterPayer === 'meitav' ? 'on' : ''}" data-payer="meitav">מיטב</button>
+            <button type="button" class="money-pill role-both ${filterPayer === 'both' ? 'on' : ''}" data-payer="both">🤝 מקוזז</button>
             <button type="button" class="money-pill role-credit ${filterPayer === 'credit' ? 'on' : ''}" data-payer="credit">🎟️ שובר</button>
           </div>
 

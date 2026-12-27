@@ -41,6 +41,7 @@ export const formatShortDate = iso =>
 /**
  * חישוב מאזן נטו עבור תומר מתוך רשימת הוצאות פתוחות (period_id === null).
  * ערך חיובי = מיטב חייב לתומר; ערך שלילי = תומר חייב למיטב.
+ * הוצאות מסוג 'both' (מקוזז) ו-'credit' (שובר/קרדיט) אינן משנות את המאזן.
  */
 export function calcNetTomer(openExpenses) {
   let net = 0;
@@ -106,15 +107,20 @@ export function exportSpaceExpensesCSV(spaceName, expenses) {
     e.expense_date,
     `"${String(e.title || '').replace(/"/g, '""')}"`,
     e.category,
-    personName(e.paid_by),
+    e.paid_by === 'both' ? 'שנינו (מקוזז)' : personName(e.paid_by),
     e.amount_original,
     e.currency,
     e.amount_ils,
     e.paid_by === 'credit' ? '-' : e.split_tomer_pct,
     e.paid_by === 'credit' ? '-' : round2(100 - num(e.split_tomer_pct)),
-    e.period_id ? 'נסגר בהיסטוריה' : (e.paid_by === 'credit' ? 'שובר/קרדיט (ללא התחשבנות)' : 'פתוח במאזן')
+    e.period_id
+      ? 'נסגר בהיסטוריה'
+      : e.paid_by === 'credit'
+        ? 'שובר/קרדיט (ללא התחשבנות)'
+        : e.paid_by === 'both'
+          ? 'מקוזז מראש (ללא השפעה על המאזן)'
+          : 'פתוח במאזן'
   ]);
-
 
   const csv = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });

@@ -1,5 +1,5 @@
 import { USER_COLOR_PALETTE, state, getActiveSpace, getHomeSpace, personName, getMyExpenseShare } from '../state.js';
-import { esc, num, formatMoney, formatShortDate, calcNetTomer, getDebtSummary, buildReminders, todayISO } from '../utils.js';
+import { esc, num, round2, formatMoney, formatShortDate, calcNetTomer, getDebtSummary, buildReminders, todayISO } from '../utils.js';
 
 let openColorPickerRole = null;
 let selectedCategoryMonth = null; // פורמט YYYY-MM
@@ -13,6 +13,14 @@ function shiftMonth(ym, delta) {
 function formatMonthLabel(ym) {
   const [y, m] = ym.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
+}
+
+function calcPaidByRole(expenses, role) {
+  return round2(expenses.reduce((s, e) => {
+    if (e.paid_by === role) return s + num(e.amount_ils);
+    if (e.paid_by === 'both') return s + getMyExpenseShare(e, role).myShare;
+    return s;
+  }, 0));
 }
 
 function renderPolaroidCard(role, netTomer, paidTotal, label) {
@@ -92,8 +100,8 @@ export function renderOverview() {
     .reduce((sum, e) => sum + num(e.amount_ils), 0);
 
   const cardSourceExpenses = activeSpace.is_home ? monthExpenses : allSpaceExpenses;
-  const paidByTomer = cardSourceExpenses.filter(e => e.paid_by === 'tomer').reduce((s, e) => s + num(e.amount_ils), 0);
-  const paidByMeitav = cardSourceExpenses.filter(e => e.paid_by === 'meitav').reduce((s, e) => s + num(e.amount_ils), 0);
+  const paidByTomer = calcPaidByRole(cardSourceExpenses, 'tomer');
+  const paidByMeitav = calcPaidByRole(cardSourceExpenses, 'meitav');
   const cardLabel = activeSpace.is_home ? 'החודש' : 'בטיול';
 
   const catSourceExpenses = activeSpace.is_home
@@ -209,11 +217,16 @@ export function renderOverview() {
         ${openExpenses.length
           ? openExpenses.slice(0, 4).map(e => {
               const { myShare, isSplit } = getMyExpenseShare(e);
+              const payerText = e.paid_by === 'credit'
+                ? '🎟️ שובר / קרדיט'
+                : e.paid_by === 'both'
+                  ? '🤝 שנינו (מקוזז)'
+                  : personName(e.paid_by);
               return `
                 <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
                   <div class="row-main">
                     <strong>${esc(e.title)}</strong>
-                    <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${e.paid_by === 'credit' ? '🎟️ שובר / קרדיט' : personName(e.paid_by)}</span> · ${esc(e.category)} · ${formatShortDate(e.expense_date)}</small>
+                    <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${payerText}</span> · ${esc(e.category)} · ${formatShortDate(e.expense_date)}</small>
                   </div>
                   <div class="row-end">
                     <b class="expense-my-share ${myShare <= 0.005 ? 'is-zero' : ''}">${formatMoney(myShare)}</b>

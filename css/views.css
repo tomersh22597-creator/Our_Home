@@ -1024,3 +1024,32 @@
 .money-open-body[hidden] {
   display: none;
 }
+
+/* עיצוב משלם רביעי: שנינו (מקוזז) + גריד 2x2 נקי בטופס ההוצאה */
+.sw-payer-grid-4 .sw-payer-credit,
+.sw-payer-grid-4 .sw-payer-both {
+  grid-column: auto;
+}
+.sw-payer-card.role-both.on {
+  border-color: #2E7D6B;
+  background: #EAF5F1;
+  color: #1F5B4D;
+}
+.sw-avatar.role-both {
+  background: #E2F2EC;
+  color: #1F5B4D;
+}
+.expense-row.paid-by-both {
+  border-inline-start-color: #2E7D6B;
+  background: color-mix(in srgb, #2E7D6B 6%, var(--card));
+}
+.payer-pill.paid-by-both,
+.cat-payer-chip.role-both {
+  background: #E6F4EF;
+  color: #1F5B4D;
+}
+.money-pill.role-both.on {
+  background: #2E7D6B;
+  border-color: #2E7D6B;
+  color: #fff;
+}

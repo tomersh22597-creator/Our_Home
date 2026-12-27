@@ -1,6 +1,6 @@
 import { isConfigured, supabase, signInWithGoogle, signOut, verifyHouseholdUser } from './supabaseClient.js';
 import { state, getActiveSpace, getHomeSpace, applyUserColors } from './state.js';
-import { esc, calcNetTomer, addMonths, todayISO, buildReminders, exportSpaceExpensesCSV, compressImageFile } from './utils.js';
+import { esc, calcNetTomer, addDays, addMonths, todayISO, buildReminders, exportSpaceExpensesCSV, compressImageFile } from './utils.js';
 import * as api from './api.js';
 import * as modal from './ui/modal.js';
 import { renderOverview } from './ui/overviewView.js';
@@ -501,18 +501,27 @@ async function handleAction(action, id, dataset, btn) {
       return renderApp();
     case 'toggle-task':
       return api.toggleTaskOptimistic(id, renderTasksPreserveScroll, modal.showToast, notifyError);
-    case 'pay-bill': {
+        case 'pay-bill': {
       const bill = state.tasksAndBills.find(b => String(b.id) === String(id));
       if (!bill) return;
+      const autoCategory = /שכירות|שכ["״']ד|שכר דירה/.test(bill.title || '') ? 'שכירות' : 'חשבונות';
       return modal.openExpenseModal(
-        { title: bill.title, amount: bill.estimated_amount_ils || '', category: 'חשבונות', paid_by: bill.assigned_to === 'both' ? state.user.role : bill.assigned_to },
+        {
+          title: bill.title,
+          amount: bill.estimated_amount_ils || '',
+          category: autoCategory,
+          paid_by: bill.assigned_to || state.user.role
+        },
         null,
         async () => {
-          const nextUpdate = bill.recurrence === 'monthly'
-            ? { due_date: addMonths(bill.due_date || todayISO(), 1) }
-            : bill.recurrence === 'bimonthly'
-              ? { due_date: addMonths(bill.due_date || todayISO(), 2) }
-              : { is_done: true };
+          const baseDate = bill.due_date || todayISO();
+          const nextUpdate = bill.recurrence === 'weekly'
+            ? { due_date: addDays(baseDate, 7) }
+            : bill.recurrence === 'monthly'
+              ? { due_date: addMonths(baseDate, 1) }
+              : bill.recurrence === 'bimonthly'
+                ? { due_date: addMonths(baseDate, 2) }
+                : { is_done: true };
           await api.saveTaskOrBill(nextUpdate, bill.id);
           await api.loadAllData();
           renderApp();
