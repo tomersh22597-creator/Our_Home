@@ -763,7 +763,7 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
       debtLineEl.textContent = 'הזינו סכום לראות את ההשפעה על המאזן';
     } else if (paidBy === 'tomer') {
       debtLineEl.textContent = meitavPart > 0.01
-        ? `מיטב חייב/ת לתומר ${formatMoney(meitavPart)}`
+        ? `מיטב חייב לתומר ${formatMoney(meitavPart)}`
         : 'הוצאה אישית של תומר (ללא שינוי במאזן)';
     } else if (paidBy === 'meitav') {
       debtLineEl.textContent = tomerPart > 0.01
@@ -993,11 +993,11 @@ export function openTaskBillModal(type = 'task', editItem = null, onDone = null)
         <input name="title" required value="${esc(editItem?.title || '')}" placeholder="${isBill ? 'למשל: ועד בית, ארנונה, חשמל' : 'למשל: להזמין טכנאי תמי 4'}">
       </label>
       <div class="form-row-2">
-        <label>אחראי/ת
+        <label>אחראי
           <select name="assigned_to">
             <option value="tomer" ${editItem?.assigned_to === 'tomer' ? 'selected' : ''}>תומר</option>
             <option value="meitav" ${editItem?.assigned_to === 'meitav' ? 'selected' : ''}>מיטב</option>
-            <option value="both" ${editItem?.assigned_to === 'both' ? 'selected' : ''}>שניהם</option>
+            <option value="both" ${editItem?.assigned_to === 'both' ? 'selected' : ''}>שנינו</option>
           </select>
         </label>
         <label>תאריך יעד

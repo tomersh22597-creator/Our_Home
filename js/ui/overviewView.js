@@ -117,7 +117,7 @@ export function renderOverview() {
   const reminders = buildReminders();
 
   const balanceHeadline = debt
-    ? `${personName(debt.debtor)} צריך/ה להעביר ${formatMoney(debt.amount)} ל${personName(debt.creditor)}`
+    ? `${personName(debt.debtor)} צריך להעביר ${formatMoney(debt.amount)} ל${personName(debt.creditor)}`
     : 'אתם מאוזנים לגמרי! אין חוב פתוח.';
 
   const viewEl = document.getElementById('view-overview');

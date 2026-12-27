@@ -3,8 +3,11 @@ import { esc, num, formatMoney, formatShortDate, calcNetTomer, getDebtSummary } 
 
 const expandedPeriodIds = new Set();
 
+const CHEVRON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+
 let lastSpaceId = null;
 let isFilterPanelOpen = false;
+let isOpenExpensesCollapsed = false;
 let searchQuery = '';
 let filterCategory = 'all';
 let filterPayer = 'all'; // 'all' | 'tomer' | 'meitav' | 'credit'
@@ -62,10 +65,11 @@ export function renderMoney() {
   const space = getActiveSpace();
   if (!space) return;
 
-  // איפוס חיפוש, פילטרים ומצב פתיחה כשעוברים בין מרחבים (הבית / טיול)
+  // איפוס חיפוש, פילטרים ומצב קיפול כשעוברים בין מרחבים (הבית / טיול)
   if (lastSpaceId !== space.id) {
     lastSpaceId = space.id;
     isFilterPanelOpen = false;
+    isOpenExpensesCollapsed = false;
     searchQuery = '';
     filterCategory = 'all';
     filterPayer = 'all';
@@ -95,7 +99,7 @@ export function renderMoney() {
     <div class="card hero-card">
       <div>
         <p class="eyebrow" style="color:var(--muted)">${esc(space.icon)} ${esc(space.name)} · ${isArchivedTrip ? 'טיול סגור בארכיון' : 'מאזן פתוח'}</p>
-        <h2>${isArchivedTrip ? 'טיול סגור · היסטוריה שמורה' : (debt ? `${personName(debt.debtor)} חייב/ת ${formatMoney(debt.amount)} ל${personName(debt.creditor)}` : 'מאוזנים על האפס (₪0)')}</h2>
+        <h2>${isArchivedTrip ? 'טיול סגור · היסטוריה שמורה' : (debt ? `${personName(debt.debtor)} חייב ${formatMoney(debt.amount)} ל${personName(debt.creditor)}` : 'מאוזנים על האפס (₪0)')}</h2>
         <p class="muted">${isArchivedTrip ? 'סה״כ עלות הטיול' : 'סה״כ הוצאות פתוחות במחזור'}: ${formatMoney(totalDisplayed)}${creditDisplayed > 0 ? ` (מתוכם ${formatMoney(creditDisplayed)} בשובר/קרדיט)` : ''}</p>
       </div>
       <div class="hero-actions">
@@ -149,9 +153,24 @@ export function renderMoney() {
       </div>
     ` : ''}
 
-    <div class="card">
-      <h3 id="money-list-heading"></h3>
-      <div id="money-expenses-list"></div>
+    <div class="card money-open-card ${isOpenExpensesCollapsed ? 'is-collapsed' : ''}" id="money-open-card">
+      <button
+        type="button"
+        class="money-open-toggle"
+        id="money-open-toggle"
+        aria-expanded="${!isOpenExpensesCollapsed}"
+        aria-controls="money-expenses-list"
+      >
+        <div class="money-open-head-main">
+          <span class="money-open-title">
+            <span id="money-list-heading"></span>
+            <span class="money-open-chevron" aria-hidden="true">${CHEVRON_SVG}</span>
+          </span>
+          <small id="money-list-sub" class="muted"></small>
+        </div>
+        <span id="money-list-count" class="money-open-count"></span>
+      </button>
+      <div id="money-expenses-list" class="money-open-body" ${isOpenExpensesCollapsed ? 'hidden' : ''}></div>
     </div>
 
     <div id="money-archive-wrap"></div>
@@ -164,9 +183,21 @@ export function renderMoney() {
   const payerPills = document.getElementById('money-payer-pills');
   const catSelect = document.getElementById('money-cat-filter');
   const summaryEl = document.getElementById('money-filter-summary');
+
+  const openCardEl = document.getElementById('money-open-card');
+  const openToggleBtn = document.getElementById('money-open-toggle');
   const headingEl = document.getElementById('money-list-heading');
+  const subEl = document.getElementById('money-list-sub');
+  const countEl = document.getElementById('money-list-count');
   const listEl = document.getElementById('money-expenses-list');
   const archiveWrap = document.getElementById('money-archive-wrap');
+
+  const syncOpenCardCollapse = () => {
+    if (!openCardEl || !openToggleBtn || !listEl) return;
+    openCardEl.classList.toggle('is-collapsed', isOpenExpensesCollapsed);
+    openToggleBtn.setAttribute('aria-expanded', String(!isOpenExpensesCollapsed));
+    listEl.hidden = isOpenExpensesCollapsed;
+  };
 
   const syncToggleBtnState = hasFilter => {
     if (!filterToggleBtn) return;
@@ -179,13 +210,19 @@ export function renderMoney() {
   const updateFilteredLists = () => {
     const hasFilter = Boolean(searchQuery.trim() || filterCategory !== 'all' || filterPayer !== 'all');
     syncToggleBtnState(hasFilter);
+    syncOpenCardCollapse();
 
     const filteredDisplayed = hasFilter ? displayedExpenses.filter(matchesExpense) : displayedExpenses;
+    const shownSum = filteredDisplayed.reduce((s, e) => s + num(e.amount_ils), 0);
 
     const baseTitle = isArchivedTrip ? 'כל הוצאות הטיול' : 'הוצאות פתוחות';
-    headingEl.textContent = hasFilter
-      ? `${baseTitle} (${filteredDisplayed.length} מתוך ${displayedExpenses.length})`
-      : `${baseTitle} (${displayedExpenses.length})`;
+    headingEl.textContent = baseTitle;
+    countEl.textContent = hasFilter
+      ? `${filteredDisplayed.length} / ${displayedExpenses.length}`
+      : String(displayedExpenses.length);
+    subEl.textContent = filteredDisplayed.length
+      ? `סה״כ ${formatMoney(shownSum)}`
+      : (hasFilter && displayedExpenses.length ? 'אין תוצאות תואמות במחזור הפתוח' : 'אין הוצאות במחזור זה');
 
     if (filteredDisplayed.length) {
       listEl.innerHTML = filteredDisplayed.map(e => renderExpenseRow(e, { allowDelete: !isArchivedTrip })).join('');
@@ -234,9 +271,7 @@ export function renderMoney() {
                       </div>
                       <div class="archive-head-end">
                         <span class="tag ok">${p.settled_by === 'even' ? 'מאוזן' : `נסגר ע״י ${personName(p.settled_by)} (${formatMoney(p.net_amount_ils)})`}</span>
-                        <span class="archive-chevron" aria-hidden="true">
-                          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                        </span>
+                        <span class="archive-chevron" aria-hidden="true">${CHEVRON_SVG}</span>
                       </div>
                     </button>
                     ${isOpen ? `
@@ -274,7 +309,7 @@ export function renderMoney() {
         summaryEl.hidden = true;
       } else {
         const totalMatchedCount = filteredDisplayed.length + matchedArchiveCount;
-        const totalMatchedSum = filteredDisplayed.reduce((s, e) => s + num(e.amount_ils), 0) + matchedArchiveTotal;
+        const totalMatchedSum = shownSum + matchedArchiveTotal;
         const countLabel = totalMatchedCount === 1 ? 'הוצאה אחת' : `${totalMatchedCount} הוצאות`;
         summaryEl.hidden = false;
         summaryEl.innerHTML = `
@@ -295,6 +330,15 @@ export function renderMoney() {
     }
   };
 
+  if (openToggleBtn) {
+    openToggleBtn.onclick = () => {
+      const y = window.scrollY;
+      isOpenExpensesCollapsed = !isOpenExpensesCollapsed;
+      syncOpenCardCollapse();
+      window.scrollTo(0, y);
+    };
+  }
+
   if (filterToggleBtn && filterCard) {
     filterToggleBtn.onclick = () => {
       isFilterPanelOpen = !isFilterPanelOpen;
@@ -308,6 +352,7 @@ export function renderMoney() {
     searchInput.addEventListener('input', () => {
       searchQuery = searchInput.value;
       if (searchClear) searchClear.hidden = !searchQuery;
+      if (searchQuery.trim()) isOpenExpensesCollapsed = false;
       updateFilteredLists();
     });
     searchInput.addEventListener('keydown', e => {
@@ -333,6 +378,7 @@ export function renderMoney() {
       btn.onclick = () => {
         filterPayer = btn.dataset.payer;
         payerPills.querySelectorAll('.money-pill').forEach(b => b.classList.toggle('on', b === btn));
+        if (filterPayer !== 'all') isOpenExpensesCollapsed = false;
         updateFilteredLists();
       };
     });
@@ -341,6 +387,7 @@ export function renderMoney() {
   if (catSelect) {
     catSelect.onchange = () => {
       filterCategory = catSelect.value;
+      if (filterCategory !== 'all') isOpenExpensesCollapsed = false;
       updateFilteredLists();
     };
   }

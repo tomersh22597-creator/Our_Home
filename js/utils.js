@@ -90,7 +90,7 @@ export function buildReminders() {
     }
     const debt = getDebtSummary(calcNetTomer(homeOpen));
     if (debt) {
-      out.push({ tone: 'info', text: `${personName(debt.debtor)} חייב/ת ${formatMoney(debt.amount)} ל${personName(debt.creditor)}`, tab: 'money' });
+      out.push({ tone: 'info', text: `${personName(debt.debtor)} חייב ${formatMoney(debt.amount)} ל${personName(debt.creditor)}`, tab: 'money' });
     }
   }
 
