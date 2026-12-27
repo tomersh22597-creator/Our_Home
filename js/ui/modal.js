@@ -97,6 +97,31 @@ export function showToast(msg, isWarn = false) {
   window._toastTimer = setTimeout(() => { el.className = 'toast'; }, 2600);
 }
 
+export function showUndoToast(msg, onUndo, durationMs = 4500) {
+  const el = document.getElementById('toast');
+  el.innerHTML = `
+    <span class="toast-msg">${esc(msg)}</span>
+    <button type="button" class="toast-undo-btn" id="toast-undo-btn">ביטול ↩️</button>
+  `;
+  el.className = 'toast show has-action';
+  clearTimeout(window._toastTimer);
+
+  const undoBtn = document.getElementById('toast-undo-btn');
+  if (undoBtn) {
+    undoBtn.onclick = e => {
+      e.stopPropagation();
+      clearTimeout(window._toastTimer);
+      el.className = 'toast';
+      if (onUndo) onUndo();
+    };
+  }
+
+  window._toastTimer = setTimeout(() => {
+    el.className = 'toast';
+  }, durationMs);
+}
+
+
 /**
  * חלון התראות ותזכורות מהפעמון העליון.
  */

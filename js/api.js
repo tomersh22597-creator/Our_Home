@@ -203,6 +203,8 @@ export function subscribeRealtime(onChangeCallback) {
 export const pendingShopLocks = new Set();
 export const pendingColorLocks = new Set();
 export const pendingTaskLocks = new Set();
+export const pendingDeleteLocks = new Set();
+
 
 const pendingTaskTimers = new Map();
 

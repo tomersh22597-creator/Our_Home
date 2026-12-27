@@ -844,3 +844,42 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--theme-soft)
   background: var(--theme-soft);
   transform: scale(1.06);
 }
+
+/* אישור מחיקה בלחיצה כפולה + Toast עם כפתור שחזור */
+[data-action="delete-row"].is-confirm-del {
+  background: var(--warn) !important;
+  color: #fff !important;
+  border-color: var(--warn) !important;
+  padding: 2px 9px !important;
+  border-radius: 999px !important;
+  font-weight: 800 !important;
+  text-decoration: none !important;
+}
+.toast.show.has-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+  padding-inline-end: 10px;
+}
+.toast-msg {
+  line-height: 1.3;
+}
+.toast-undo-btn {
+  border: 0;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease;
+}
+.toast-undo-btn:hover,
+.toast-undo-btn:active {
+  background: rgba(255, 255, 255, 0.34);
+}

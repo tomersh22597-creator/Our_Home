@@ -11,6 +11,15 @@ import { renderTrips } from './ui/tripsView.js';
 import { renderSurprises } from './ui/surprisesView.js';
 
 const TAB_ORDER = ['overview', 'money', 'shop', 'tasks', 'trips', 'surprises'];
+const TABLE_TO_STATE_KEY = {
+  expenses: 'expenses',
+  shopping_items: 'shoppingItems',
+  frequent_products: 'frequentProducts',
+  tasks_and_bills: 'tasksAndBills',
+  memos_and_upgrades: 'memosAndUpgrades',
+  spaces: 'spaces'
+};
+
 let popupsCheckedOnce = false;
 let isProgrammaticScroll = false;
 let scrollEndTimer = null;
@@ -19,6 +28,11 @@ let scrollEndTimer = null;
 let realtimeTimer = null;
 let isRealtimeSyncing = false;
 let realtimePendingAgain = false;
+
+// הגנה ממחיקה בטעות: לחיצה כפולה ("בטוח?") + מחיקה מושהית עם כפתור ביטול ב-Toast
+let armedDeleteBtn = null;
+let armedDeleteTimer = null;
+let pendingDelete = null;
 
 const mainTrack = () => document.querySelector('.wrap.main-content');
 const notifyError = msg => modal.showToast(msg, true);
@@ -32,7 +46,8 @@ function scheduleRealtimeSync() {
     if (
       api.pendingShopLocks?.size > 0 ||
       api.pendingColorLocks?.size > 0 ||
-      api.pendingTaskLocks?.size > 0
+      api.pendingTaskLocks?.size > 0 ||
+      api.pendingDeleteLocks?.size > 0
     ) return;
 
     if (isRealtimeSyncing) {
@@ -54,6 +69,124 @@ function scheduleRealtimeSync() {
       }
     }
   }, 300);
+}
+
+/**
+ * איפוס מצב "בטוח?" של כפתור מחיקה שדרוך כרגע.
+ */
+function disarmDeleteBtn() {
+  clearTimeout(armedDeleteTimer);
+  armedDeleteTimer = null;
+  if (armedDeleteBtn) {
+    if (armedDeleteBtn.dataset.origHtml !== undefined) {
+      armedDeleteBtn.innerHTML = armedDeleteBtn.dataset.origHtml;
+      delete armedDeleteBtn.dataset.origHtml;
+    }
+    delete armedDeleteBtn.dataset.confirmDelete;
+    armedDeleteBtn.classList.remove('is-confirm-del');
+    armedDeleteBtn = null;
+  }
+}
+
+/**
+ * דריכת כפתור מחיקה לאישור בלחיצה שנייה תוך 3.2 שניות.
+ */
+function armDeleteBtn(btn) {
+  disarmDeleteBtn();
+  armedDeleteBtn = btn;
+  btn.dataset.origHtml = btn.innerHTML;
+  btn.dataset.confirmDelete = '1';
+  btn.classList.add('is-confirm-del');
+  btn.textContent = 'בטוח?';
+  armedDeleteTimer = setTimeout(disarmDeleteBtn, 3200);
+}
+
+/**
+ * רינדור מלא של האפליקציה תוך שמירת מיקום הגלילה המדויק בדף.
+ */
+function renderAppPreserveScroll() {
+  const y = window.scrollY;
+  renderApp();
+  window.scrollTo(0, y);
+}
+
+/**
+ * שליחת מחיקה ממתינה ל-Supabase (נקראת בסיום טיימר הביטול, במחיקה הבאה או ביציאה מהדף).
+ */
+async function commitPendingDelete() {
+  const current = pendingDelete;
+  if (!current) return;
+  pendingDelete = null;
+  clearTimeout(current.timer);
+
+  try {
+    await api.deleteRow(current.table, current.id);
+  } catch (err) {
+    console.error('Delayed delete failed:', err);
+    const list = state[current.stateKey];
+    if (Array.isArray(list) && !list.some(x => String(x.id) === String(current.id))) {
+      list.splice(Math.min(current.index, list.length), 0, current.item);
+    }
+    renderAppPreserveScroll();
+    notifyError('שגיאה במחיקה — הפריט שוחזר');
+  } finally {
+    setTimeout(() => api.pendingDeleteLocks?.delete(current.lockKey), 1500);
+  }
+}
+
+/**
+ * ביטול מחיקה ממתינה והחזרת הפריט למקומו המדויק בלי לפנות לשרת.
+ */
+function undoPendingDelete() {
+  const current = pendingDelete;
+  if (!current) return;
+  pendingDelete = null;
+  clearTimeout(current.timer);
+
+  const list = state[current.stateKey];
+  if (Array.isArray(list) && !list.some(x => String(x.id) === String(current.id))) {
+    list.splice(Math.min(current.index, list.length), 0, current.item);
+  }
+  api.pendingDeleteLocks?.delete(current.lockKey);
+  renderAppPreserveScroll();
+  modal.showToast('הפריט שוחזר');
+}
+
+/**
+ * הסרה אופטימית מיידית מהמסך + Toast עם כפתור "ביטול ↩️" ל-4.5 שניות לפני מחיקה ב-Supabase.
+ */
+async function scheduleDeleteWithUndo(table, id) {
+  if (pendingDelete) {
+    commitPendingDelete();
+  }
+
+  const stateKey = TABLE_TO_STATE_KEY[table];
+  const list = stateKey ? state[stateKey] : null;
+  const index = Array.isArray(list) ? list.findIndex(x => String(x.id) === String(id)) : -1;
+
+  // גיבוי למקרה שהטבלה/פריט לא נמצאו ב-state
+  if (index === -1) {
+    await api.deleteRow(table, id);
+    await api.loadAllData();
+    modal.showToast('נמחק');
+    return renderApp();
+  }
+
+  const [item] = list.splice(index, 1);
+  const lockKey = `${table}:${id}`;
+  api.pendingDeleteLocks?.add(lockKey);
+
+  renderAppPreserveScroll();
+
+  const rawLabel = String(item.title || item.name || 'הפריט').trim();
+  const shortLabel = rawLabel.length > 26 ? `${rawLabel.slice(0, 25)}…` : rawLabel;
+
+  const timer = setTimeout(() => {
+    commitPendingDelete();
+  }, 4500);
+
+  pendingDelete = { table, id, stateKey, item, index, lockKey, timer };
+  modal.showUndoToast(`נמחק: "${shortLabel}"`, undoPendingDelete, 4500);
 }
 
 /**
@@ -116,6 +249,7 @@ function scrollTrackToTab(tabId, smooth = true) {
  */
 function switchTab(nextTab) {
   if (!TAB_ORDER.includes(nextTab)) return;
+  disarmDeleteBtn();
   modal.closeModal();
   state.activeTab = nextTab;
   syncTabBarUI(nextTab, true);
@@ -278,7 +412,7 @@ function checkPendingPopups() {
 /**
  * ניהול מרוכז של כל לחיצות הכפתורים באפליקציה.
  */
-async function handleAction(action, id, dataset) {
+async function handleAction(action, id, dataset, btn) {
   switch (action) {
     case 'close':
       return modal.closeModal();
@@ -292,6 +426,7 @@ async function handleAction(action, id, dataset) {
       renderApp();
       return switchTab('money');
     case 'logout':
+      await commitPendingDelete();
       await signOut();
       window.location.reload();
       return;
@@ -395,11 +530,14 @@ async function handleAction(action, id, dataset) {
     }
     case 'new-surprise':
       return modal.openSurpriseFormModal(async () => { await api.loadAllData(); renderApp(); });
-    case 'delete-row':
-      await api.deleteRow(dataset.table, id);
-      await api.loadAllData();
-      modal.showToast('נמחק');
-      return renderApp();
+    case 'delete-row': {
+      if (btn && btn.dataset.confirmDelete !== '1') {
+        armDeleteBtn(btn);
+        return;
+      }
+      disarmDeleteBtn();
+      return scheduleDeleteWithUndo(dataset.table, id);
+    }
   }
 }
 
@@ -465,11 +603,24 @@ async function bootstrap() {
 // מאזיני אירועים גלובליים
 document.addEventListener('click', e => {
   const btn = e.target.closest('[data-action]');
+  if (armedDeleteBtn && btn !== armedDeleteBtn) {
+    disarmDeleteBtn();
+  }
   if (!btn || btn.disabled) return;
-  Promise.resolve(handleAction(btn.dataset.action, btn.dataset.id, btn.dataset)).catch(err => {
+  Promise.resolve(handleAction(btn.dataset.action, btn.dataset.id, btn.dataset, btn)).catch(err => {
     console.error('Action failed:', err);
     notifyError('הפעולה נכשלה — בדקו חיבור לרשת');
   });
+});
+
+// אם יוצאים מהאפליקציה בזמן טיימר של מחיקה — משלימים אותה מיד כדי שלא תלך לאיבוד
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && pendingDelete) {
+    commitPendingDelete();
+  }
+});
+window.addEventListener('pagehide', () => {
+  if (pendingDelete) commitPendingDelete();
 });
 
 document.addEventListener('submit', async e => {
