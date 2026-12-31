@@ -1475,3 +1475,67 @@ body.modal-open {
 ### מה שודרג בדרך הזו
 * **סינכרון דו-כיווני:** בחירה של קטגוריה בטבעת (לחיצה על פלח או על שורת המקרא) או בצ'יפים של 6 חודשים מעדכנת את אותו `selectedCategoryFilter` בשני הכיוונים, והכפתור `↗` במקרא פותח את מודל הפירוט של אותה קטגוריה.
 * **מובייל מסודר:** שורת הצ'יפים ב-6 חודשים נגללת אופקית (`flex-wrap: nowrap`) בלי שורות שבורות, והכותרת מתיישרת בעמודה נקייה במסכים קטנים.
+
+
+/* סקירה נקייה: 2 קוביות KPI לחיצות + פופ-אפ פולארויד מוגדל */
+.stats-grid.stats-grid-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.stat-box.stat-box-btn {
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.15s ease, transform 0.12s ease, background-color 0.15s ease;
+}
+
+.stat-box.stat-box-btn:hover {
+  border-color: var(--theme-main);
+  background: var(--bg-linen);
+}
+
+.stat-box.stat-box-btn:active {
+  transform: scale(0.98);
+}
+
+.polaroid-frame-btn {
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.polaroid-modal-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.polaroid-modal-photo {
+  width: min(280px, 72vw);
+  aspect-ratio: 1 / 1;
+  border-radius: 16px;
+  background-color: var(--bg-linen);
+  background-size: cover;
+  background-position: center;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  font-size: 64px;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.polaroid-modal-colors {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}

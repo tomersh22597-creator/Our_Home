@@ -1,5 +1,5 @@
 import { CURRENCIES, SHOP_DEPARTMENTS, DEFAULT_TRIP_CATEGORIES, CATEGORY_EMOJI_CHOICES } from '../config.js';
-import { state, getActiveSpace, personName, getSpaceCategories, getCategoryIcon, getMyExpenseShare } from '../state.js';
+import { USER_COLOR_PALETTE, state, getActiveSpace, personName, getSpaceCategories, getCategoryIcon, getMyExpenseShare } from '../state.js';
 import { esc, num, round2, formatMoney, formatShortDate, todayISO, buildReminders } from '../utils.js';
 import * as api from '../api.js';
 
@@ -166,6 +166,58 @@ export function openRemindersModal() {
     : `<p class="muted">הכל מסודר בבית. אין משימות באיחור או חיובים דחופים.</p>`;
   openModal('מה דורש תשומת לב', html);
 }
+
+/**
+ * חלונית הגדלת תמונת פולארויד + החלפת תמונה ובחירת צבע אישי.
+ */
+export function openPolaroidModal(role) {
+  const name = personName(role);
+  const photoUrl = state.avatars?.[role];
+  const initial = role === 'tomer' ? 'ת' : 'מ';
+  const currentHex = (state.userColors?.[role] || '').toLowerCase();
+
+  openModal(name, `
+    <div class="polaroid-modal-wrap">
+      <div
+        id="polaroid-modal-preview"
+        data-role="${role}"
+        class="polaroid-modal-photo"
+        style="${photoUrl ? `background-image:url('${photoUrl}')` : ''}"
+      >
+        ${photoUrl ? '' : initial}
+      </div>
+
+      <button type="button" class="btn btn-primary" data-action="upload-photo" data-id="${role}" style="width:100%;justify-content:center">
+        📸 החלפת תמונה
+      </button>
+
+      <div class="polaroid-modal-colors">
+        <span class="muted">צבע אישי של ${esc(name)}</span>
+        <div class="color-picker-row" role="group" aria-label="בחירת צבע אישי ל${esc(name)}">
+          ${USER_COLOR_PALETTE.map(c => `
+            <button
+              type="button"
+              class="color-dot ${c.hex.toLowerCase() === currentHex ? 'on' : ''}"
+              style="background:${c.hex}"
+              title="${esc(c.name)}"
+              aria-label="${esc(c.name)}"
+              data-action="set-user-color"
+              data-id="${role}"
+              data-color="${c.hex}"
+            ></button>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+  `);
+
+  bodyEl().querySelectorAll('.color-dot').forEach(dot => {
+    dot.addEventListener('click', () => {
+      bodyEl().querySelectorAll('.color-dot').forEach(d => d.classList.toggle('on', d === dot));
+    });
+  });
+}
+
 
 /**
  * פירוט כל ההוצאות שמרכיבות קטגוריה מסוימת בחודש הנבחר (או במרחב הטיול).

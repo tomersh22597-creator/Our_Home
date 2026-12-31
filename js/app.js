@@ -440,6 +440,8 @@ async function handleAction(action, id, dataset, btn) {
       inp.click();
       return;
     }
+        case 'open-polaroid':
+      return modal.openPolaroidModal(id);
     case 'set-user-color':
       return api.updateUserColorOptimistic(id, dataset.color, renderApp, notifyError);
     case 'add-expense':
@@ -660,6 +662,11 @@ document.getElementById('photo-file').addEventListener('change', async e => {
   try {
     await api.uploadPolaroidPhoto(role, blob);
     renderApp();
+        const preview = document.getElementById('polaroid-modal-preview');
+    if (preview && preview.dataset.role === role && state.avatars?.[role]) {
+      preview.style.backgroundImage = `url('${state.avatars[role]}')`;
+      preview.textContent = '';
+    }
     modal.showToast('תמונת הפולארויד עודכנה לשניכם!');
   } catch (err) {
     console.error('Photo upload failed:', err);

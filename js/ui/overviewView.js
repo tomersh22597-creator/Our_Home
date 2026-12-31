@@ -1,5 +1,6 @@
-import { USER_COLOR_PALETTE, state, getActiveSpace, getHomeSpace, personName, getMyExpenseShare } from '../state.js';
-import { esc, num, round2, formatMoney, formatShortDate, calcNetTomer, getDebtSummary, buildReminders, todayISO } from '../utils.js';
+import { state, getActiveSpace, personName, getMyExpenseShare } from '../state.js';
+import { esc, num, round2, formatMoney, formatShortDate, calcNetTomer, getDebtSummary, todayISO } from '../utils.js';
+
 
 const DONUT_COLORS = [
   '#B85D68', // שכירות / ראשי
@@ -12,7 +13,6 @@ const DONUT_COLORS = [
   '#6E9E6B'  // משלים
 ];
 
-let openColorPickerRole = null;
 let selectedCategoryMonth = null; // פורמט YYYY-MM
 let chartMode = 'donut'; // 'donut' | 'trend'
 let selectedCategoryFilter = 'all'; // 'all' | שם קטגוריה (מסונכרן דו-כיוונית)
@@ -270,50 +270,30 @@ function renderPolaroidCard(role, netTomer, paidTotal, label) {
 
   const photoUrl = state.avatars[role];
   const initial = role === 'tomer' ? 'ת' : 'מ';
-  const currentHex = (state.userColors[role] || '').toLowerCase();
-  const isPickerOpen = openColorPickerRole === role;
 
   return `
     <article class="polaroid ${role === 'tomer' ? 'left' : 'right'} ${mood}" data-role="${role}">
       <div class="washi-tape"></div>
-      <div class="polaroid-frame" style="${photoUrl ? `background-image:url('${photoUrl}')` : ''}">
+      <button
+        type="button"
+        class="polaroid-frame polaroid-frame-btn"
+        data-action="open-polaroid"
+        data-id="${role}"
+        aria-label="הגדלת תמונה והגדרות של ${personName(role)}"
+        style="${photoUrl ? `background-image:url('${photoUrl}')` : ''}"
+      >
         ${photoUrl ? '' : initial}
         <span class="mood-badge" aria-hidden="true">${emoji}</span>
-      </div>
+      </button>
       <div class="polaroid-name">${personName(role)}</div>
       <div class="polaroid-handwriting">${caption}</div>
-      <div class="polaroid-actions">
-        <button type="button" class="photo-upload-link" data-action="upload-photo" data-id="${role}">
-          📸 תמונה
-        </button>
-        <span class="polaroid-sep" aria-hidden="true">·</span>
-        <button type="button" class="photo-upload-link color-toggle-btn" data-role="${role}" aria-expanded="${isPickerOpen}">
-          🎨 צבע
-        </button>
-      </div>
-      ${isPickerOpen ? `
-        <div class="color-picker-row" role="group" aria-label="בחירת צבע אישי ל${personName(role)}">
-          ${USER_COLOR_PALETTE.map(c => `
-            <button
-              type="button"
-              class="color-dot ${c.hex.toLowerCase() === currentHex ? 'on' : ''}"
-              style="background:${c.hex}"
-              title="${esc(c.name)}"
-              aria-label="${esc(c.name)}"
-              data-action="set-user-color"
-              data-id="${role}"
-              data-color="${c.hex}"
-            ></button>
-          `).join('')}
-        </div>
-      ` : ''}
     </article>
   `;
 }
 
+
 export function renderOverview() {
   const activeSpace = getActiveSpace();
-  const home = getHomeSpace();
   if (!activeSpace) return;
 
   const allSpaceExpenses = state.expenses.filter(e => e.space_id === activeSpace.id);
@@ -333,11 +313,6 @@ export function renderOverview() {
   if (selectedCategoryMonth > maxMonth) selectedCategoryMonth = maxMonth;
 
   const monthExpenses = allSpaceExpenses.filter(e => (e.expense_date || '').startsWith(currentMonth));
-  const monthSpent = monthExpenses.reduce((sum, e) => sum + num(e.amount_ils), 0);
-  const monthCredit = monthExpenses
-    .filter(e => e.paid_by === 'credit')
-    .reduce((sum, e) => sum + num(e.amount_ils), 0);
-
   const cardSourceExpenses = activeSpace.is_home ? monthExpenses : allSpaceExpenses;
   const paidByTomer = calcPaidByRole(cardSourceExpenses, 'tomer');
   const paidByMeitav = calcPaidByRole(cardSourceExpenses, 'meitav');
@@ -366,8 +341,6 @@ export function renderOverview() {
 
   const openTasks = state.tasksAndBills.filter(t => !t.is_done);
   const openShopCount = state.shoppingItems.filter(s => !s.is_checked).length;
-  const activeTripsCount = state.spaces.filter(s => !s.is_home && !s.is_archived).length;
-  const reminders = buildReminders();
 
   const balanceHeadline = debt
     ? `${personName(debt.debtor)} צריך להעביר ${formatMoney(debt.amount)} ל${personName(debt.creditor)}`
@@ -391,12 +364,19 @@ export function renderOverview() {
       </div>
     </div>
 
-    <div class="stats-grid">
-      <div class="stat-box"><span>הוצאות החודש במרחב</span><strong>${formatMoney(monthSpent)}</strong><small>${monthCredit > 0 ? `כולל ${formatMoney(monthCredit)} בשובר/קרדיט` : `${openExpenses.length} הוצאות פתוחות`}</small></div>
-      <div class="stat-box"><span>ברשימת הקניות</span><strong>${openShopCount}</strong><small>פריטים לקנות בסופר</small></div>
-      <div class="stat-box"><span>משימות וחשבונות</span><strong>${openTasks.length}</strong><small>ממתינים לביצוע</small></div>
-      <div class="stat-box"><span>מרחבי טיולים</span><strong>${activeTripsCount}</strong><small>${home ? 'הבית + טיולים' : ''}</small></div>
+    <div class="stats-grid stats-grid-2">
+      <button type="button" class="stat-box stat-box-btn" data-action="tab" data-id="shop">
+        <span>🛒 ברשימת הקניות</span>
+        <strong>${openShopCount}</strong>
+        <small>פריטים לקנות בסופר</small>
+      </button>
+      <button type="button" class="stat-box stat-box-btn" data-action="tab" data-id="tasks">
+        <span>📋 משימות וחשבונות</span>
+        <strong>${openTasks.length}</strong>
+        <small>ממתינים לביצוע</small>
+      </button>
     </div>
+
 
     <div class="card overview-chart-card" style="margin-bottom:16px">
       <div class="cat-card-head">
@@ -434,41 +414,32 @@ export function renderOverview() {
         : `<p class="muted" style="margin-top:8px">אין הוצאות רשומות ${activeSpace.is_home ? `ב${formatMonthLabel(selectedCategoryMonth)}` : 'במרחב זה'}.</p>`}
     </div>
 
-    <div class="cols-2">
-      <div class="card">
-        <h3>מה דורש תשומת לב</h3>
-        ${reminders.length
-          ? reminders.slice(0, 5).map(r => `<button class="alert-row ${r.tone}" data-action="tab" data-id="${r.tab}">${esc(r.text)}</button>`).join('')
-          : '<p class="muted">הכל רגוע ומסודר בבית.</p>'}
-      </div>
-
-      <div class="card">
-        <h3>הוצאות אחרונות במרחב</h3>
-        ${openExpenses.length
-          ? openExpenses.slice(0, 4).map(e => {
-              const { myShare, isSplit } = getMyExpenseShare(e);
-              const payerText = e.paid_by === 'credit'
-                ? '🎟️ שובר / קרדיט'
-                : e.paid_by === 'both'
-                  ? '🤝 שנינו (מקוזז)'
-                  : personName(e.paid_by);
-              const totalSub = isSplit ? `<small class="expense-total-sub">מתוך ${formatMoney(e.amount_ils)}</small>` : '';
-              return `
-                <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
-                  <div class="row-main">
-                    <strong>${esc(e.title)}</strong>
-                    <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${payerText}</span> · ${esc(e.category)} · ${formatShortDate(e.expense_date)}</small>
-                  </div>
-                  <div class="row-end">
-                    <b class="expense-my-share ${myShare <= 0.005 ? 'is-zero' : ''}">${formatMoney(myShare)}</b>
-                    ${totalSub}
-                    <div class="mini-links"><button data-action="edit-expense" data-id="${e.id}">עריכה</button></div>
-                  </div>
+        <div class="card">
+      <h3>הוצאות אחרונות במרחב</h3>
+      ${openExpenses.length
+        ? openExpenses.slice(0, 4).map(e => {
+            const { myShare, isSplit } = getMyExpenseShare(e);
+            const payerText = e.paid_by === 'credit'
+              ? '🎟️ שובר / קרדיט'
+              : e.paid_by === 'both'
+                ? '🤝 שנינו (מקוזז)'
+                : personName(e.paid_by);
+            const totalSub = isSplit ? `<small class="expense-total-sub">מתוך ${formatMoney(e.amount_ils)}</small>` : '';
+            return `
+              <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
+                <div class="row-main">
+                  <strong>${esc(e.title)}</strong>
+                  <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${payerText}</span> · ${esc(e.category)} · ${formatShortDate(e.expense_date)}</small>
                 </div>
-              `;
-            }).join('')
-          : '<p class="muted">עדיין לא הוזנו הוצאות במרחב זה.</p>'}
-      </div>
+                <div class="row-end">
+                  <b class="expense-my-share ${myShare <= 0.005 ? 'is-zero' : ''}">${formatMoney(myShare)}</b>
+                  ${totalSub}
+                  <div class="mini-links"><button data-action="edit-expense" data-id="${e.id}">עריכה</button></div>
+                </div>
+              </div>
+            `;
+          }).join('')
+        : '<p class="muted">עדיין לא הוזנו הוצאות במרחב זה.</p>'}
     </div>
   `;
 
@@ -478,19 +449,7 @@ export function renderOverview() {
     renderOverview();
   };
 
-  viewEl.querySelectorAll('.color-toggle-btn').forEach(btn => {
-    btn.onclick = () => {
-      const r = btn.dataset.role;
-      openColorPickerRole = openColorPickerRole === r ? null : r;
-      renderOverview();
-    };
-  });
 
-  viewEl.querySelectorAll('.color-dot').forEach(dot => {
-    dot.addEventListener('click', () => {
-      openColorPickerRole = null;
-    });
-  });
 
   viewEl.querySelectorAll('[data-chart-mode]').forEach(btn => {
     btn.onclick = () => {
