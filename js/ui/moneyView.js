@@ -27,11 +27,27 @@ function renderExpenseRow(e, { allowDelete = true } = {}) {
     : e.paid_by === 'both'
       ? '🤝 שנינו (מקוזז)'
       : `שילם ${personName(e.paid_by)}`;
+  const pendingBadge = e._pendingSync
+    ? ' <span class="tag soon">⏳ ממתין לסנכרון</span>'
+    : '';
+  const actionsHtml = e._pendingSync
+    ? `
+        <div class="mini-links">
+          <button class="del" data-action="delete-row" data-table="expenses" data-id="${e.id}">ביטול</button>
+        </div>
+      `
+    : `
+        <div class="mini-links">
+          <button data-action="edit-expense" data-id="${e.id}">עריכה</button>
+          ${allowDelete ? `<button class="del" data-action="delete-row" data-table="expenses" data-id="${e.id}">מחיקה</button>` : ''}
+        </div>
+      `;
+
 
   return `
-    <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
+    <div class="list-row expense-row paid-by-${esc(e.paid_by)}${e._pendingSync ? ' is-pending-sync' : ''}">
       <div class="row-main">
-        <strong>${esc(e.title)}</strong>
+        <strong>${esc(e.title)}${pendingBadge}</strong>
         <small>
           <span class="payer-pill paid-by-${esc(e.paid_by)}">${payerText}</span>
           ${esc(e.category)} · ${formatShortDate(e.expense_date)} · ${splitLabel}
@@ -43,14 +59,12 @@ function renderExpenseRow(e, { allowDelete = true } = {}) {
         ${isSplit
           ? `<small class="expense-total-sub">מתוך ${formatMoney(e.amount_ils)}${origPart}</small>`
           : (e.currency !== 'ILS' ? `<small class="expense-total-sub">מקור: ${formatMoney(e.amount_original, e.currency)}</small>` : '')}
-        <div class="mini-links">
-          <button data-action="edit-expense" data-id="${e.id}">עריכה</button>
-          ${allowDelete ? `<button class="del" data-action="delete-row" data-table="expenses" data-id="${e.id}">מחיקה</button>` : ''}
-        </div>
+        ${actionsHtml}
       </div>
     </div>
   `;
 }
+
 
 function matchesExpense(e) {
   if (filterPayer !== 'all' && e.paid_by !== filterPayer) return false;

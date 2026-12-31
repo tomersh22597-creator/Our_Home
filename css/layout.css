@@ -11,6 +11,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+#app-shell:not([hidden]) {
+  display: block;
+  min-height: 100dvh;
+}
+
 h1, h2, h3, h4, p { margin: 0; }
 .editorial-title { font-family: var(--font-serif); font-weight: 800; letter-spacing: -0.01em; }
 .wrap { max-width: 1080px; margin: 0 auto; padding: 0 18px; }

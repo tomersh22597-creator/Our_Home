@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient.js';
 import { state, getHomeSpace } from './state.js';
 import { addDays, addMonths, todayISO, formatShortDate } from './utils.js';
+import { isOnline, enqueueShopToggle, enqueuePendingExpense, saveSnapshot } from './offline.js';
 
 const TABLE_LOADERS = {
   async allowed_users() {
@@ -58,6 +59,7 @@ export async function loadTables(tableNames = []) {
   const unique = [...new Set(tableNames)].filter(t => typeof TABLE_LOADERS[t] === 'function');
   if (!unique.length) return;
   await Promise.all(unique.map(t => TABLE_LOADERS[t]()));
+  saveSnapshot();
 }
 
 /**
@@ -91,6 +93,9 @@ export async function uploadPolaroidPhoto(role, blob) {
 
 /* --- פעולות CRUD לטבלאות --- */
 export async function saveExpense(payload, id = null) {
+  if (!id && !isOnline()) {
+    return enqueuePendingExpense(payload);
+  }
   const q = id
     ? supabase.from('expenses').update({ ...payload, updated_at: new Date().toISOString() }).eq('id', id)
     : supabase.from('expenses').insert(payload);
@@ -265,7 +270,7 @@ export async function updateUserColorOptimistic(role, colorHex, renderCallback, 
 }
 
 /**
- * סימון/ביטול פריט בודד עם עדכון מסך מיידי (Optimistic UI).
+ * סימון/ביטול פריט בודד עם עדכון מסך מיידי (Optimistic UI) ותמיכה בתור אופליין.
  */
 export async function toggleShoppingItemOptimistic(id, renderCallback, onError) {
   const item = state.shoppingItems.find(x => String(x.id) === String(id));
@@ -278,6 +283,11 @@ export async function toggleShoppingItemOptimistic(id, renderCallback, onError) 
   if (renderCallback) renderCallback();
 
   try {
+    if (!isOnline()) {
+      enqueueShopToggle(id, nextChecked);
+      saveSnapshot();
+      return;
+    }
     await toggleShoppingItem(id, nextChecked);
   } catch (err) {
     console.error('Failed to save shopping item toggle:', err);

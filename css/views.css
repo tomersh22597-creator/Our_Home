@@ -1639,3 +1639,9 @@ body.modal-open {
   padding: 0 10px 10px;
   border-top: 1px dashed var(--line);
 }
+
+/* הוצאה שממתינה לסנכרון אופליין */
+.list-row.expense-row.is-pending-sync {
+  border-style: dashed;
+  opacity: 0.88;
+}

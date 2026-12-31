@@ -1,6 +1,16 @@
 import { isConfigured, supabase, signInWithGoogle, signOut, verifyHouseholdUser } from './supabaseClient.js';
 import { state, getActiveSpace, getHomeSpace, applyUserColors } from './state.js';
 import { esc, calcNetTomer, todayISO, buildReminders, exportSpaceExpensesCSV, compressImageFile } from './utils.js';
+import {
+  isOnline,
+  registerServiceWorker,
+  loadSnapshot,
+  saveSnapshot,
+  clearSnapshot,
+  flushOutbox,
+  removePendingExpense,
+  renderOfflineBanner
+} from './offline.js';
 import * as api from './api.js';
 import * as modal from './ui/modal.js';
 import { renderOverview } from './ui/overviewView.js';
@@ -175,6 +185,7 @@ async function commitPendingDelete() {
 
   try {
     await api.deleteRow(current.table, current.id);
+    saveSnapshot();
   } catch (err) {
     console.error('Delayed delete failed:', err);
     const list = state[current.stateKey];
@@ -210,6 +221,14 @@ function undoPendingDelete() {
  * הסרה אופטימית מיידית מהמסך + Toast עם כפתור "ביטול ↩️" ל-4.5 שניות לפני מחיקה ב-Supabase.
  */
 async function scheduleDeleteWithUndo(table, id) {
+  if (table === 'expenses' && String(id).startsWith('pending_exp_')) {
+    state.expenses = state.expenses.filter(x => String(x.id) !== String(id));
+    removePendingExpense(id);
+    renderAppPreserveScroll();
+    modal.showToast('ההוצאה הוסרה מתור הסנכרון');
+    return;
+  }
+
   if (pendingDelete) {
     commitPendingDelete();
   }
@@ -218,7 +237,6 @@ async function scheduleDeleteWithUndo(table, id) {
   const list = stateKey ? state[stateKey] : null;
   const index = Array.isArray(list) ? list.findIndex(x => String(x.id) === String(id)) : -1;
 
-  // גיבוי למקרה שהטבלה/פריט לא נמצאו ב-state
   if (index === -1) {
     await api.deleteRow(table, id);
     await api.loadAllData();
@@ -244,7 +262,7 @@ async function scheduleDeleteWithUndo(table, id) {
 }
 
 /**
- * מדגיש את הטאב הפעיל בסרגל העליון וממרכז אותו אופקית בלבד (בלי להקפיץ גלילה אנכית).
+ * מדגיש את הטאב הפעיל בסרגל העליון וממרכז אותו אופקית בלבד.
  */
 function syncTabBarUI(tabId, centerTab = false) {
   const tabsBar = document.querySelector('.main-tabs');
@@ -276,7 +294,7 @@ function syncActiveViewClass(tabId) {
 }
 
 /**
- * מסיט את מסילת התוכן לטאב המבוקש (עובד תקין ב-RTL בכל הדפדפנים וב-iOS).
+ * מסיט את מסילת התוכן לטאב המבוקש.
  */
 function scrollTrackToTab(tabId, smooth = true) {
   const track = mainTrack();
@@ -414,8 +432,8 @@ function renderApp() {
   document.getElementById('user-badge').textContent = `מחובר: ${state.user.display_name}`;
 
   syncBellCount();
+  renderOfflineBanner();
 
-  // רינדור רשימת מרחבים פעילים בראש המסך
   const visibleSpaces = state.spaces.filter(s => s.is_home || !s.is_archived);
   document.getElementById('spaces-list').innerHTML = visibleSpaces.map(s => `
     <button class="space-chip ${s.id === activeSpace?.id ? 'on' : ''}" data-action="switch-space" data-id="${s.id}">
@@ -426,7 +444,6 @@ function renderApp() {
   syncTabBarUI(state.activeTab);
   syncActiveViewClass(state.activeTab);
 
-  // רינדור כל התצוגות כדי שהטאב השכן יופיע מיד תוך כדי גרירה
   renderOverview();
   renderMoney();
   renderShop();
@@ -474,13 +491,16 @@ async function handleAction(action, id, dataset, btn) {
       return switchTab(id);
     case 'switch-space':
       state.activeSpaceId = id;
+      saveSnapshot();
       return renderApp();
     case 'switch-space-money':
       state.activeSpaceId = id;
+      saveSnapshot();
       renderApp();
       return switchTab('money');
     case 'logout':
       await commitPendingDelete();
+      clearSnapshot();
       await signOut();
       window.location.reload();
       return;
@@ -499,7 +519,10 @@ async function handleAction(action, id, dataset, btn) {
     case 'set-user-color':
       return api.updateUserColorOptimistic(id, dataset.color, renderApp, notifyError);
     case 'add-expense':
-      return modal.openExpenseModal({}, null, async () => { await api.loadAllData(); renderApp(); });
+      return modal.openExpenseModal({}, null, async () => {
+        if (isOnline()) await api.loadAllData();
+        renderApp();
+      });
     case 'edit-expense': {
       const exp = state.expenses.find(e => String(e.id) === String(id));
       if (exp) modal.openExpenseModal({}, exp, async () => { await api.loadAllData(); renderApp(); });
@@ -524,7 +547,7 @@ async function handleAction(action, id, dataset, btn) {
       await api.loadAllData();
       renderApp();
       return modal.openExpenseModal({ title: 'קניות סופר', category: 'סופר' }, null, async () => {
-        await api.loadAllData();
+        if (isOnline()) await api.loadAllData();
         renderApp();
       });
     }
@@ -571,7 +594,7 @@ async function handleAction(action, id, dataset, btn) {
         null,
         async () => {
           await api.toggleTaskOptimistic(bill.id, renderTasksPreserveScroll, null, notifyError);
-          await api.loadAllData();
+          if (isOnline()) await api.loadAllData();
           renderApp();
         }
       );
@@ -599,9 +622,12 @@ async function handleAction(action, id, dataset, btn) {
 }
 
 /**
- * אתחול ראשוני: אימות מול Google ו-Supabase ורק אז חשיפת האפליקציה.
+ * אתחול ראשוני: אימות מול Google ו-Supabase, עם נפילה לצילום מצב מקומי כשאין קליטה.
  */
 async function bootstrap() {
+  registerServiceWorker();
+  renderOfflineBanner();
+
   const statusEl = document.getElementById('auth-status');
   const loginBtn = document.getElementById('google-login-btn');
   const errorEl = document.getElementById('auth-error');
@@ -624,14 +650,37 @@ async function bootstrap() {
 
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) {
+    const snap = loadSnapshot();
+    if (snap && !isOnline()) {
+      document.getElementById('auth-screen').hidden = true;
+      document.getElementById('app-shell').hidden = false;
+      renderApp();
+      setupCarouselSwipe();
+      scrollTrackToTab(state.activeTab, false);
+      renderOfflineBanner();
+      return;
+    }
     statusEl.textContent = 'ממתין להתחברות שלך כדי לפתוח את הגיליון:';
     loginBtn.hidden = false;
     return;
   }
 
   statusEl.textContent = 'מאמת הרשאות גישה...';
-  const householdUser = await verifyHouseholdUser(session);
+  let householdUser = null;
+  if (isOnline()) {
+    householdUser = await verifyHouseholdUser(session);
+  }
   if (!householdUser) {
+    const snap = loadSnapshot();
+    if (snap && !isOnline()) {
+      document.getElementById('auth-screen').hidden = true;
+      document.getElementById('app-shell').hidden = false;
+      renderApp();
+      setupCarouselSwipe();
+      scrollTrackToTab(state.activeTab, false);
+      renderOfflineBanner();
+      return;
+    }
     statusEl.hidden = true;
     loginBtn.hidden = false;
     errorEl.hidden = false;
@@ -640,10 +689,19 @@ async function bootstrap() {
   }
 
   state.user = householdUser;
-  await Promise.all([
-    api.loadAllData(),
-    api.refreshAvatarUrls()
-  ]);
+  if (isOnline()) {
+    const synced = await flushOutbox({
+      toggleShoppingItem: api.toggleShoppingItem,
+      saveExpense: api.saveExpense
+    });
+    await Promise.all([
+      api.loadAllData(),
+      api.refreshAvatarUrls()
+    ]);
+    if (synced > 0) modal.showToast(`סונכרנו ${synced} פעולות מהאופליין`);
+  } else {
+    loadSnapshot();
+  }
 
   // מעבר ממסך ההתחברות לאפליקציה הפעילה
   document.getElementById('auth-screen').hidden = true;
@@ -678,6 +736,29 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => {
   if (pendingDelete) commitPendingDelete();
+});
+
+window.addEventListener('offline', () => {
+  renderOfflineBanner();
+});
+
+window.addEventListener('online', async () => {
+  renderOfflineBanner();
+  if (!state.user) return;
+  try {
+    const synced = await flushOutbox({
+      toggleShoppingItem: api.toggleShoppingItem,
+      saveExpense: api.saveExpense
+    });
+    await api.loadAllData();
+    saveSnapshot();
+    renderAppPreserveScroll();
+    if (synced > 0) modal.showToast(`סונכרנו ${synced} פעולות מהאופליין`);
+  } catch (err) {
+    console.warn('Online sync failed:', err);
+  } finally {
+    renderOfflineBanner();
+  }
 });
 
 document.addEventListener('submit', async e => {

@@ -414,7 +414,7 @@ export function renderOverview() {
         : `<p class="muted" style="margin-top:8px">אין הוצאות רשומות ${activeSpace.is_home ? `ב${formatMonthLabel(selectedCategoryMonth)}` : 'במרחב זה'}.</p>`}
     </div>
 
-        <div class="card">
+         <div class="card">
       <h3>הוצאות אחרונות במרחב</h3>
       ${openExpenses.length
         ? openExpenses.slice(0, 4).map(e => {
@@ -425,22 +425,29 @@ export function renderOverview() {
                 ? '🤝 שנינו (מקוזז)'
                 : personName(e.paid_by);
             const totalSub = isSplit ? `<small class="expense-total-sub">מתוך ${formatMoney(e.amount_ils)}</small>` : '';
+            const pendingBadge = e._pendingSync
+              ? ' <span class="tag soon">⏳ ממתין לסנכרון</span>'
+              : '';
+            const editBtn = e._pendingSync
+              ? ''
+              : `<div class="mini-links"><button data-action="edit-expense" data-id="${e.id}">עריכה</button></div>`;
             return `
-              <div class="list-row expense-row paid-by-${esc(e.paid_by)}">
+              <div class="list-row expense-row paid-by-${esc(e.paid_by)}${e._pendingSync ? ' is-pending-sync' : ''}">
                 <div class="row-main">
-                  <strong>${esc(e.title)}</strong>
+                  <strong>${esc(e.title)}${pendingBadge}</strong>
                   <small><span class="payer-pill paid-by-${esc(e.paid_by)}">${payerText}</span> · ${esc(e.category)} · ${formatShortDate(e.expense_date)}</small>
                 </div>
                 <div class="row-end">
                   <b class="expense-my-share ${myShare <= 0.005 ? 'is-zero' : ''}">${formatMoney(myShare)}</b>
                   ${totalSub}
-                  <div class="mini-links"><button data-action="edit-expense" data-id="${e.id}">עריכה</button></div>
+                  ${editBtn}
                 </div>
               </div>
             `;
           }).join('')
         : '<p class="muted">עדיין לא הוזנו הוצאות במרחב זה.</p>'}
     </div>
+
   `;
 
   const toggleCategoryFilter = cat => {
