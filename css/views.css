@@ -1459,7 +1459,28 @@ body.modal-open {
     gap: 10px;
   }
   .chart-head-controls {
+    flex-wrap: nowrap;
     justify-content: space-between;
+    gap: 6px;
+  }
+  .chart-mode-btn {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .month-nav {
+    gap: 2px;
+    padding: 2px 3px;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .month-nav-btn {
+    width: 26px;
+    height: 26px;
+  }
+  .month-nav-label {
+    min-width: 0;
+    padding: 0 5px;
+    font-size: 12.5px;
   }
   .donut-layout {
     grid-template-columns: 1fr;
@@ -1470,12 +1491,6 @@ body.modal-open {
     width: 100%;
   }
 }
-```[cite: 4]
-
-### מה שודרג בדרך הזו
-* **סינכרון דו-כיווני:** בחירה של קטגוריה בטבעת (לחיצה על פלח או על שורת המקרא) או בצ'יפים של 6 חודשים מעדכנת את אותו `selectedCategoryFilter` בשני הכיוונים, והכפתור `↗` במקרא פותח את מודל הפירוט של אותה קטגוריה.
-* **מובייל מסודר:** שורת הצ'יפים ב-6 חודשים נגללת אופקית (`flex-wrap: nowrap`) בלי שורות שבורות, והכותרת מתיישרת בעמודה נקייה במסכים קטנים.
-
 
 /* סקירה נקייה: 2 קוביות KPI לחיצות + פופ-אפ פולארויד מוגדל */
 .stats-grid.stats-grid-2 {
@@ -1537,5 +1552,90 @@ body.modal-open {
   align-items: center;
   gap: 8px;
   padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}
+
+/* פרצופים (Avatars) ומגירת הושלמו בטאב משימות וחשבונות */
+.task-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: var(--bg-linen);
+  background-size: cover;
+  background-position: center;
+  border: 2px solid var(--bg-paper);
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  flex-shrink: 0;
+}
+.task-avatar.role-tomer {
+  background-color: var(--tomer-soft);
+  color: var(--tomer-dark);
+  border-color: var(--tomer-color);
+}
+.task-avatar.role-meitav {
+  background-color: var(--meitav-soft);
+  color: var(--meitav-dark);
+  border-color: var(--meitav-color);
+}
+.task-avatar.sm {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+.task-avatar.xs {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  border-width: 1.5px;
+}
+
+.task-avatar-stack {
+  display: inline-flex;
+  align-items: center;
+}
+.task-avatar-stack .task-avatar:last-child {
+  margin-inline-start: -8px;
+}
+
+.bill-end-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seg-filter button.seg-filter-avatar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tasks-done-drawer {
+  margin-top: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: var(--bg-linen);
+  overflow: hidden;
+}
+.tasks-done-toggle {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tasks-done-list {
+  padding: 0 10px 10px;
   border-top: 1px dashed var(--line);
 }

@@ -340,8 +340,12 @@ export async function toggleTaskOptimistic(id, renderCallback, onInfo, onError) 
 
   if (renderCallback) renderCallback();
   if (isRecurring && onInfo) {
-    onInfo(`המשימה החוזרת קודמה ל-${formatShortDate(update.due_date)}`);
+    const label = task.item_type === 'bill' ? 'החשבון קודם' : 'המשימה החוזרת קודמה';
+    onInfo(`${label} ל-${formatShortDate(update.due_date)}`);
+  } else if (task.item_type === 'bill' && onInfo) {
+    onInfo('החשבון סומן כשולם');
   }
+
 
   try {
     const { data, error } = await supabase

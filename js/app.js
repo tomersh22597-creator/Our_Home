@@ -503,7 +503,7 @@ async function handleAction(action, id, dataset, btn) {
       return renderApp();
     case 'toggle-task':
       return api.toggleTaskOptimistic(id, renderTasksPreserveScroll, modal.showToast, notifyError);
-        case 'pay-bill': {
+    case 'pay-bill': {
       const bill = state.tasksAndBills.find(b => String(b.id) === String(id));
       if (!bill) return;
       const autoCategory = /שכירות|שכ["״']ד|שכר דירה/.test(bill.title || '') ? 'שכירות' : 'חשבונות';
@@ -516,20 +516,13 @@ async function handleAction(action, id, dataset, btn) {
         },
         null,
         async () => {
-          const baseDate = bill.due_date || todayISO();
-          const nextUpdate = bill.recurrence === 'weekly'
-            ? { due_date: addDays(baseDate, 7) }
-            : bill.recurrence === 'monthly'
-              ? { due_date: addMonths(baseDate, 1) }
-              : bill.recurrence === 'bimonthly'
-                ? { due_date: addMonths(baseDate, 2) }
-                : { is_done: true };
-          await api.saveTaskOrBill(nextUpdate, bill.id);
+          await api.toggleTaskOptimistic(bill.id, renderTasksPreserveScroll, null, notifyError);
           await api.loadAllData();
           renderApp();
         }
       );
     }
+
     case 'add-trip':
       return modal.openTripModal(async () => { await api.loadAllData(); renderApp(); });
     case 'toggle-archive-trip': {

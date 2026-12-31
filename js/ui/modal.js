@@ -110,9 +110,16 @@ export function openModal(title, html) {
   titleEl().textContent = title;
   bodyEl().innerHTML = html;
   modalEl().hidden = false;
+  modalEl().onpointerdown = e => {
+    const active = document.activeElement;
+    if (isTextInputEl(active) && !isTextInputEl(e.target)) {
+      active.blur();
+    }
+  };
   ensureBackdropClose();
   lockBodyScroll();
 }
+
 
 
 export function closeModal() {
@@ -1096,8 +1103,8 @@ export function openTaskBillModal(type = 'task', editItem = null, onDone = null)
   const isBill = (editItem?.item_type || type) === 'bill';
   openModal(editItem ? 'עריכה' : (isBill ? 'חשבון חדש לתשלום' : 'משימה חדשה'), `
     <form id="tb-form" class="form-stack">
-      <label>${isBill ? 'שם החשבון' : 'מה המשימה?'}
-        <input name="title" required value="${esc(editItem?.title || '')}" placeholder="${isBill ? 'למשל: ועד בית, ארנונה, חשמל' : 'למשל: להזמין טכנאי תמי 4'}">
+            <label>${isBill ? 'שם החשבון' : 'מה המשימה?'}
+        <input name="title" enterkeyhint="done" autocomplete="off" required value="${esc(editItem?.title || '')}" placeholder="${isBill ? 'למשל: ועד בית, ארנונה, חשמל' : 'למשל: להזמין טכנאי תמי 4'}">
       </label>
       <div class="form-row-2">
         <label>אחראי
@@ -1120,7 +1127,7 @@ export function openTaskBillModal(type = 'task', editItem = null, onDone = null)
             <option value="bimonthly" ${editItem?.recurrence === 'bimonthly' ? 'selected' : ''}>דו-חודשי (מים/חשמל)</option>
           </select>
         </label>
-        ${isBill ? `<label>סכום משוער (₪)<input name="estimated_amount_ils" type="number" step="0.01" value="${editItem?.estimated_amount_ils || ''}"></label>` : '<div></div>'}
+                ${isBill ? `<label>סכום משוער (₪)<input name="estimated_amount_ils" type="number" inputmode="decimal" enterkeyhint="done" step="0.01" value="${editItem?.estimated_amount_ils || ''}"></label>` : '<div></div>'}
       </div>
       <div class="form-actions">
         <button type="submit" class="btn btn-primary">שמירה</button>
