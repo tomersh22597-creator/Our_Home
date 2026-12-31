@@ -1,6 +1,6 @@
 import { isConfigured, supabase, signInWithGoogle, signOut, verifyHouseholdUser } from './supabaseClient.js';
 import { state, getActiveSpace, getHomeSpace, applyUserColors } from './state.js';
-import { esc, calcNetTomer, addDays, addMonths, todayISO, buildReminders, exportSpaceExpensesCSV, compressImageFile } from './utils.js';
+import { esc, calcNetTomer, todayISO, buildReminders, exportSpaceExpensesCSV, compressImageFile } from './utils.js';
 import * as api from './api.js';
 import * as modal from './ui/modal.js';
 import { renderOverview } from './ui/overviewView.js';
@@ -24,10 +24,10 @@ let popupsCheckedOnce = false;
 let isProgrammaticScroll = false;
 let scrollEndTimer = null;
 
-// ניהול Debounce ומניעת קריאות חופפות בסנכרון Realtime
+// ניהול Debounce ומניעת קריאות חופפות בסנכרון Realtime ממוקד לפי טבלה
 let realtimeTimer = null;
 let isRealtimeSyncing = false;
-let realtimePendingAgain = false;
+const pendingRealtimeTables = new Set();
 
 // הגנה ממחיקה בטעות: לחיצה כפולה ("בטוח?") + מחיקה מושהית עם כפתור ביטול ב-Toast
 let armedDeleteBtn = null;
@@ -38,33 +38,87 @@ const mainTrack = () => document.querySelector('.wrap.main-content');
 const notifyError = msg => modal.showToast(msg, true);
 
 /**
- * מתזמן רענון Realtime יחיד לאחר 300ms של שקט ומונע קריאות כפולות במקביל.
+ * מרנדר רק את התצוגות שתלויות בטבלאות שהשתנו, תוך שמירת מיקום הגלילה.
  */
-function scheduleRealtimeSync() {
-  clearTimeout(realtimeTimer);
-  realtimeTimer = setTimeout(async () => {
-    if (
-      api.pendingShopLocks?.size > 0 ||
-      api.pendingColorLocks?.size > 0 ||
-      api.pendingTaskLocks?.size > 0 ||
-      api.pendingDeleteLocks?.size > 0
-    ) return;
+function renderForTables(tables) {
+  if (tables.includes('__all__') || tables.includes('spaces') || tables.includes('allowed_users')) {
+    renderAppPreserveScroll();
+    return;
+  }
 
-    if (isRealtimeSyncing) {
-      realtimePendingAgain = true;
-      return;
+  const views = new Set();
+  let updateBell = false;
+
+  tables.forEach(t => {
+    if (t === 'expenses' || t === 'settlement_periods') {
+      views.add('overview');
+      views.add('money');
+      if (t === 'expenses') views.add('trips');
+      updateBell = true;
+    } else if (t === 'shopping_items') {
+      views.add('shop');
+      views.add('overview');
+    } else if (t === 'frequent_products') {
+      views.add('shop');
+    } else if (t === 'tasks_and_bills') {
+      views.add('tasks');
+      views.add('overview');
+      updateBell = true;
+    } else if (t === 'memos_and_upgrades') {
+      views.add('surprises');
     }
+  });
+
+  const y = window.scrollY;
+  if (views.has('overview')) renderOverview();
+  if (views.has('money')) renderMoney();
+  if (views.has('shop')) renderShop();
+  if (views.has('tasks')) renderTasks();
+  if (views.has('trips')) renderTrips();
+  if (views.has('surprises')) renderSurprises();
+  if (updateBell) syncBellCount();
+  window.scrollTo(0, y);
+}
+
+/**
+ * מתזמן רענון Realtime ממוקד לאחר 300ms של שקט ומונע קריאות חופפות.
+ */
+function scheduleRealtimeSync(tableName = '__all__') {
+  pendingRealtimeTables.add(tableName);
+  clearTimeout(realtimeTimer);
+
+  realtimeTimer = setTimeout(async () => {
+    if (isRealtimeSyncing) return;
+
+    const batch = Array.from(pendingRealtimeTables);
+    pendingRealtimeTables.clear();
+
+    const tablesToSync = batch.filter(t => {
+      if (t === 'shopping_items' && api.pendingShopLocks?.size > 0) return false;
+      if (t === 'allowed_users' && api.pendingColorLocks?.size > 0) return false;
+      if (t === 'tasks_and_bills' && api.pendingTaskLocks?.size > 0) return false;
+      if (api.pendingDeleteLocks?.size > 0) {
+        const hasTableDel = Array.from(api.pendingDeleteLocks).some(k => k.startsWith(`${t}:`));
+        if (hasTableDel) return false;
+      }
+      return true;
+    });
+
+    if (!tablesToSync.length) return;
 
     isRealtimeSyncing = true;
     try {
-      await api.loadAllData();
-      renderApp();
+      if (tablesToSync.includes('__all__')) {
+        await api.loadAllData();
+      } else {
+        await api.loadTables(tablesToSync);
+      }
+      renderForTables(tablesToSync);
     } catch (err) {
       console.error('Realtime sync failed:', err);
     } finally {
       isRealtimeSyncing = false;
-      if (realtimePendingAgain) {
-        realtimePendingAgain = false;
+      if (pendingRealtimeTables.size > 0) {
         scheduleRealtimeSync();
       }
     }
@@ -434,14 +488,14 @@ async function handleAction(action, id, dataset, btn) {
       return modal.openRemindersModal();
     case 'view-category':
       return modal.openCategoryExpensesModal(id, dataset.month || null);
+    case 'open-polaroid':
+      return modal.openPolaroidModal(id);
     case 'upload-photo': {
       const inp = document.getElementById('photo-file');
       inp.dataset.role = id;
       inp.click();
       return;
     }
-        case 'open-polaroid':
-      return modal.openPolaroidModal(id);
     case 'set-user-color':
       return api.updateUserColorOptimistic(id, dataset.color, renderApp, notifyError);
     case 'add-expense':
@@ -522,7 +576,6 @@ async function handleAction(action, id, dataset, btn) {
         }
       );
     }
-
     case 'add-trip':
       return modal.openTripModal(async () => { await api.loadAllData(); renderApp(); });
     case 'toggle-archive-trip': {
@@ -600,7 +653,7 @@ async function bootstrap() {
   scrollTrackToTab(state.activeTab, false);
   checkPendingPopups();
 
-  // חיבור לסנכרון חי בין המכשירים עם Debounce והגנה מקריאות חופפות
+  // חיבור לסנכרון חי ממוקד לפי טבלה עם Debounce והגנה מקריאות חופפות
   api.subscribeRealtime(scheduleRealtimeSync);
 }
 
@@ -655,7 +708,7 @@ document.getElementById('photo-file').addEventListener('change', async e => {
   try {
     await api.uploadPolaroidPhoto(role, blob);
     renderApp();
-        const preview = document.getElementById('polaroid-modal-preview');
+    const preview = document.getElementById('polaroid-modal-preview');
     if (preview && preview.dataset.role === role && state.avatars?.[role]) {
       preview.style.backgroundImage = `url('${state.avatars[role]}')`;
       preview.textContent = '';

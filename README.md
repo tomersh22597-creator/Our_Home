@@ -38,7 +38,7 @@
 * **משימות וחשבונות חוזרים (`tasks_and_bills`):** ניהול משימות וחשבונות (חד-פעמי, שבועי, חודשי ודו-חודשי) ב**כרטיסים מתקפלים** (בסגנון מחלקות הקניות, עם בועת מונה וחיווי איחור בחשבונות), **תמונות פרצוף (Avatars)** לכל אחראי בשורות ובפילטר (כולל שני פרצופים חופפים ל"שנינו"), **מגירת `✓ הושלמו` מתקפלת** בתחתית כרטיס המשימות (בדומה ל"כבר בעגלה" בקניות), **עריכה ישירה** עם התאמות מקלדת ל-iOS (`inputmode="decimal"`, `enterkeyhint="done"`), **סימון אופטימי מיידי (`0ms`)** עם נעילת Realtime (`pendingTaskLocks`) גם למשימות וגם לחשבונות — באמצעות עיגול סימון מהיר (`○`) בחשבון לסימון "שולם" ללא פתיחת הוצאה, או כפתור **`רשום הוצאה`** הפותח את טופס ההוצאה (עם פתיחה אוטומטית על `🤝 שנינו (מקוזז)` לחשבונות "שנינו" וזיהוי אוטומטי של קטגוריית `שכירות`) ומקדם את תאריך החשבון אופטימית מיד לאחר השמירה.
 * **לוח הפתעות ופתקי ממו (`memos_and_upgrades`):** תקשורת הדדית והודעות שדרוג מערכת עם תנאי שחרור חכמים (מיידי, תאריך יעד, או ברגע שהמאזן בבית מתאפס ל-`₪0`) ומנגנון השתקה.
 * **הגנה כפולה ממחיקה בטעות (`app.js` & `modal.js`):** כל פעולות המחיקה באפליקציה (הוצאות, משימות, חשבונות, קניות, מוצרים קבועים ופתקים) מוגנות בשתי שכבות: (1) לחיצה ראשונה על **"מחיקה"** הופכת את הכפתור ל-**`בטוח?`** באדום ל-3.2 שניות (לחיצה בכל מקום אחר מבטלת); (2) לאחר אישור, השורה מוסרת מיידית מהמסך ונפתח Toast למשך 4.5 שניות עם כפתור **`ביטול ↩️`**. המחיקה ב-Supabase מתבצעת רק בסיום הספירה (או מיד בעת מחיקה נוספת / יציאה מהדף), עם נעילת Realtime (`pendingDeleteLocks`) ושחזור אוטומטי במקרה של כשל רשת.
-* **ביצועים, סנכרון חכם וטיפול שגיאות לא-חוסם:** הפרדת טעינת תמונות הפולארויד (`refreshAvatarUrls`) מטעינת הטבלאות (`loadAllData`), מנגנון **Debounce (`300ms`)** ומניעת חפיפה בסנכרון ה-Realtime, והתראות שגיאה עדינות (`showToast`) במקום חלונות `alert()` חוסמים במובייל.
+* **ביצועים, סנכרון Realtime ממוקד לפי טבלה וטיפול שגיאות לא-חוסם:** הפרדת טעינת תמונות הפולארויד (`refreshAvatarUrls`) מטעינת הטבלאות (`loadAllData`), סנכרון Realtime ממוקד לפי `payload.table` באמצעות `TABLE_LOADERS` ו-`loadTables()` עם **Debounce (`300ms`)**, נעילות ממוקדות לפי טבלה ורינדור סלקטיבי (`renderForTables`) של התצוגות התלויות בלבד תוך שמירת מיקום הגלילה, והתראות שגיאה עדינות (`showToast`) במקום חלונות `alert()` חוסמים במובייל.
 * **זמינות רציפה ללא השהיה (`GitHub Actions`):** משימת Cron אוטומטית הדוגמת את מסד הנתונים אחת ל-3 ימים ומונעת מפרויקט ה-Supabase להיכנס למצב שינה.
 
 ### תרשים זרימת מידע (System Data Flow)
@@ -48,7 +48,7 @@ flowchart LR
     subgraph Client ["דפדפן / אייפון PWA (GitHub Pages)"]
         UI["שכבת תצוגה + קרוסלת Swipe<br/>js/ui/*.js + css/*.css"]
         State["זיכרון מקומי + צבעים + קטגוריות<br/>js/state.js"]
-        API["שכבת תקשורת<br/>js/api.js (Optimistic UI & Batch)"]
+        API["שכבת תקשורת<br/>js/api.js (Optimistic UI & Targeted Load)"]
         Auth["אימות וחיבור<br/>js/supabaseClient.js"]
     end
 
@@ -64,12 +64,12 @@ flowchart LR
     end
 
     Auth <-->|"OAuth Token + Whitelist"| OAuth
-    UI <-->|"קריאה / רינדור"| State
+    UI <-->|"קריאה / רינדור ממוקד"| State
     UI -->|"פעולות משתמש"| API
     API -->|"SQL Queries + .select() Verification"| DB
     API <-->|"Signed URLs (בכניסה/העלאה בלבד)"| Storage
-    DB -->|"שידור שינויים חיים"| RT
-    RT -->|"Debounce 300ms (נחסם בזמן pendingLocks)"| API
+    DB -->|"שידור שינויים חיים (payload.table)"| RT
+    RT -->|"Debounce 300ms + loadTables (ממוקד)"| API
     Cron -->|"GET /rest/v1/spaces"| DB
 ```
 
@@ -106,8 +106,8 @@ flowchart LR
 | **`js/supabaseClient.js`** | לקוח Supabase ואימות | מאתחל את חיבור ה-SDK, מנהל התחברות `signInWithGoogle()`, ואימות הרשאות דרך `verifyHouseholdUser()` מול `allowed_users`. |
 | **`js/state.js`** | ניהול מצב, צבעים וקטגוריות (State) | מחזיק את `USER_COLOR_PALETTE` (8 צבעים קריאים), אובייקט `state` מרכזי (כולל `userColors`), מיפוי שמות `personName()`, חישוב חלק אישי בהוצאה `getMyExpenseShare()`, פונקציות עזר לקטגוריות דינאמיות (`getSpaceCategories`, `getCategoryIcon`, `getAllUsedCategories`), ופונקציית `applyUserColors()` המעדכנת את משתני ה-CSS הגלובליים. |
 | **`js/utils.js`** | חישובים מתמטיים ועזרים | כולל את מנוע חישוב החוב (`calcNetTomer` המדלג על הוצאות `'both'` ו-`'credit'`, ו-`getDebtSummary`), מחולל ההתראות (`buildReminders`), חישובי תאריכים חוזרים (`addDays`, `addMonths`), ייצוא CSV (`UTF-8 BOM` עם סימון ברור להוצאות מקוזזות ושובר/קרדיט), ודחיסת תמונות פולארויד (`compressImageFile`). |
-| **`js/api.js`** | שכבת תקשורת מול הענן | טוען במקביל 8 טבלאות ב-`loadAllData()` (ללא קריאה חוזרת ל-Storage), טוען תמונות פולארויד במקביל דרך `refreshAvatarUrls()`, מנהל CRUD (כולל `updateSpaceCategories` לשמירת קטגוריות דינאמיות למרחב) וערוץ `Realtime`, ומממש עדכון אופטימי לקניות (`toggleShoppingItemOptimistic`, `toggleAllShoppingItemsOptimistic` בבקשת `.in()` אחת), לצבעים (`updateUserColorOptimistic`) ולמשימות וחשבונות (`toggleTaskOptimistic` כולל קידום `weekly` / `monthly` / `bimonthly` והודעות Toast מותאמות למשימה/חשבון) עם נעילות `pendingShopLocks`, `pendingColorLocks`, `pendingTaskLocks` ו-`pendingDeleteLocks`, והעברת שגיאות דרך callback לא-חוסם (`onError`). |
-| **`js/app.js`** | בקר ראשי (Controller) | נקודת הכניסה (`bootstrap`): מאמתת גישה, טוענת במקביל נתונים ותמונות (`loadAllData` + `refreshAvatarUrls`), מרנדרת את 6 התצוגות על מסילת הקרוסלה, מנהלת את `setupCarouselSwipe()`, `scrollTrackToTab()`, `syncTabBarUI()`, `syncBellCount()`, `renderShopPreserveScroll()`, `renderTasksPreserveScroll()` ו-`renderAppPreserveScroll()`, מנהלת את ההגנה הכפולה ממחיקה (`armDeleteBtn`, `scheduleDeleteWithUndo`, `undoPendingDelete`, `commitPendingDelete` כולל השלמה ב-`visibilitychange`/`pagehide`), מנתבת לחיצות (`handleAction` כולל `open-polaroid` ועדכון חי של התצוגה המקדימה `#polaroid-modal-preview` לאחר העלאת תמונה, ו-`pay-bill` עם זיהוי אוטומטי של קטגוריית `שכירות`, פתיחה על `both` לחשבונות "שנינו" וקידום אופטימי מיידי דרך `toggleTaskOptimistic`), ומתזמנת רענוני Realtime באמצעות `scheduleRealtimeSync()`. |
+| **`js/api.js`** | שכבת תקשורת מול הענן | מנהל טעינה ממוקדת לפי טבלה באמצעות `TABLE_LOADERS` ו-`loadTables(tableNames)` (כאשר `loadAllData()` טוענת את כולן במקביל ללא קריאה חוזרת ל-Storage), טוען תמונות פולארויד במקביל דרך `refreshAvatarUrls()`, מנהל CRUD (כולל `updateSpaceCategories` לשמירת קטגוריות דינאמיות למרחב) וערוץ `Realtime` המעביר את `payload.table` ל-callback, ומממש עדכון אופטימי לקניות (`toggleShoppingItemOptimistic`, `toggleAllShoppingItemsOptimistic` בבקשת `.in()` אחת), לצבעים (`updateUserColorOptimistic`) ולמשימות וחשבונות (`toggleTaskOptimistic` כולל קידום `weekly` / `monthly` / `bimonthly` והודעות Toast מותאמות למשימה/חשבון) עם נעילות `pendingShopLocks`, `pendingColorLocks`, `pendingTaskLocks` ו-`pendingDeleteLocks`, והעברת שגיאות דרך callback לא-חוסם (`onError`). |
+| **`js/app.js`** | בקר ראשי (Controller) | נקודת הכניסה (`bootstrap`): מאמתת גישה, טוענת במקביל נתונים ותמונות (`loadAllData` + `refreshAvatarUrls`), מרנדרת את 6 התצוגות על מסילת הקרוסלה, מנהלת את `setupCarouselSwipe()`, `scrollTrackToTab()`, `syncTabBarUI()`, `syncBellCount()`, `renderShopPreserveScroll()`, `renderTasksPreserveScroll()` ו-`renderAppPreserveScroll()`, מנהלת את ההגנה הכפולה ממחיקה (`armDeleteBtn`, `scheduleDeleteWithUndo`, `undoPendingDelete`, `commitPendingDelete` כולל השלמה ב-`visibilitychange`/`pagehide`), מנתבת לחיצות (`handleAction` כולל `open-polaroid` ועדכון חי של התצוגה המקדימה `#polaroid-modal-preview` לאחר העלאת תמונה, ו-`pay-bill` עם זיהוי אוטומטי של קטגוריית `שכירות`, פתיחה על `both` לחשבונות "שנינו" וקידום אופטימי מיידי דרך `toggleTaskOptimistic`), ומתזמנת רענוני Realtime ממוקדים לפי טבלה (`scheduleRealtimeSync(tableName)` + `renderForTables(tables)`). |
 
 ### ד. שכבת התצוגות (`js/ui/`)
 
@@ -289,12 +289,12 @@ $$
 
 בעת טעינת האפליקציה (`bootstrap`), המערכת סורקת פעם אחת (`popupsCheckedOnce`) את `memos_and_upgrades` עבור המשתמש המחובר שטרם הושתקו (`dismissed_popup === false`) לפי התנאים `immediate`, `on_date` או `on_zero_balance` ($|\text{homeNet}| < 0.5$).
 
-### ג. עדכון אופטימי, אצווה (Batch), מחיקה מושהית ו-Debounce בסנכרון חי
+### ג. עדכון אופטימי, אצווה (Batch), מחיקה מושהית וסנכרון Realtime ממוקד
 
 1. **עדכון מסך מיידי (`0ms`):** לחיצה על שורת מוצר (`toggle-shop`), על **"בחר הכל ✓"** (`toggle-all-shop`), על סימון משימה או חשבון (`toggle-task`), על צבע אישי (`set-user-color`) או על אישור מחיקה (`delete-row`) מעדכנת מיד את ה-`state` ומפעילה רינדור תוך שמירת מיקום הגלילה לפני הפנייה לרשת.
 2. **עדכון קבוצתי בבקשה אחת:** פעולת **"בחר הכל ✓"** מסננת רק את הפריטים שטרם עברו לסטטוס היעד ושולחת בקשת `UPDATE ... .in('id', ids)` יחידה ל-Supabase במקום בקשה לכל מוצר.
 3. **הגנה כפולה ממחיקה ושחזור (`Undo`):** לחיצה ראשונה דורכת את הכפתור ל-`בטוח?` ל-3.2 שניות; לחיצה שנייה מסירה את הפריט מ-`state` ופותחת `showUndoToast` ל-4.5 שניות. בקשת ה-`DELETE` יוצאת רק בסיום הטיימר (או מיד בעת מחיקה נוספת / מעבר רקע ב-`visibilitychange` ו-`pagehide`). לחיצה על **`ביטול ↩️`** משחזרת את הפריט למקומו המדויק ללא פנייה לשרת.
-4. **נעילת סנכרון זמנית (`pendingShopLocks` / `pendingColorLocks` / `pendingTaskLocks` / `pendingDeleteLocks`) ו-Debounce (`300ms`):** `scheduleRealtimeSync()` מאחד רצף אירועי Realtime לבקשת `loadAllData()` אחת ללא טעינה חוזרת של תמונות Storage, ומונע קריאות חופפות באמצעות `isRealtimeSyncing`.
+4. **סנכרון Realtime ממוקד לפי טבלה (`loadTables` + `renderForTables`) ונעילות זמניות:** `scheduleRealtimeSync(tableName)` צובר ב-`pendingRealtimeTables` רק את הטבלאות שהשתנו (`payload.table`) במשך חלון Debounce של `300ms`, מסנן טבלאות שנמצאות תחת נעילה אופטימית (`pendingShopLocks` / `pendingColorLocks` / `pendingTaskLocks` / `pendingDeleteLocks`), שולף מ-Supabase רק את הטבלאות הנדרשות דרך `api.loadTables()`, ומרנדר סלקטיבית רק את התצוגות התלויות בהן תוך שמירת מיקום הגלילה.
 5. **אימות, Rollback והתראה לא-חוסמת:** במקרה של כשל רשת או חסימת RLS (`0` שורות שחזרו), המסך משחזר אוטומטית את המצב הקודם ומציג בועת שגיאה עדינה (`showToast(..., true)`) הנעלמת לבד.
 
 ### ד. ניווט קרוסלה חי בהחלקה (`CSS Scroll-Snap Carousel`)

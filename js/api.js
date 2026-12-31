@@ -2,48 +2,69 @@ import { supabase } from './supabaseClient.js';
 import { state, getHomeSpace } from './state.js';
 import { addDays, addMonths, todayISO, formatShortDate } from './utils.js';
 
+const TABLE_LOADERS = {
+  async allowed_users() {
+    const { data, error } = await supabase.from('allowed_users').select('role, display_name, color');
+    if (error) throw error;
+    (data || []).forEach(u => {
+      if (u.role && u.color) state.userColors[u.role] = u.color;
+    });
+  },
+  async spaces() {
+    const { data, error } = await supabase.from('spaces').select('*').order('created_at', { ascending: true });
+    if (error) throw error;
+    state.spaces = data || [];
+    if (!state.activeSpaceId || !state.spaces.some(s => s.id === state.activeSpaceId)) {
+      const home = getHomeSpace();
+      if (home) state.activeSpaceId = home.id;
+    }
+  },
+  async settlement_periods() {
+    const { data, error } = await supabase.from('settlement_periods').select('*').order('settled_at', { ascending: false });
+    if (error) throw error;
+    state.periods = data || [];
+  },
+  async expenses() {
+    const { data, error } = await supabase.from('expenses').select('*').order('expense_date', { ascending: false });
+    if (error) throw error;
+    state.expenses = data || [];
+  },
+  async shopping_items() {
+    const { data, error } = await supabase.from('shopping_items').select('*').order('created_at', { ascending: true });
+    if (error) throw error;
+    state.shoppingItems = data || [];
+  },
+  async frequent_products() {
+    const { data, error } = await supabase.from('frequent_products').select('*').order('title', { ascending: true });
+    if (error) throw error;
+    state.frequentProducts = data || [];
+  },
+  async tasks_and_bills() {
+    const { data, error } = await supabase.from('tasks_and_bills').select('*').order('due_date', { ascending: true });
+    if (error) throw error;
+    state.tasksAndBills = data || [];
+  },
+  async memos_and_upgrades() {
+    const { data, error } = await supabase.from('memos_and_upgrades').select('*').order('created_at', { ascending: false });
+    if (error) throw error;
+    state.memosAndUpgrades = data || [];
+  }
+};
+
+/**
+ * טעינה ממוקדת של טבלה אחת או יותר במקביל מ-Supabase.
+ */
+export async function loadTables(tableNames = []) {
+  const unique = [...new Set(tableNames)].filter(t => typeof TABLE_LOADERS[t] === 'function');
+  if (!unique.length) return;
+  await Promise.all(unique.map(t => TABLE_LOADERS[t]()));
+}
+
 /**
  * טעינת כל נתוני הטבלאות מ-Supabase במקביל (ללא טעינה חוזרת של תמונות Storage).
  */
 export async function loadAllData() {
-  const [
-    usersRes,
-    spacesRes,
-    periodsRes,
-    expensesRes,
-    shopRes,
-    freqRes,
-    tasksRes,
-    memosRes
-  ] = await Promise.all([
-    supabase.from('allowed_users').select('role, display_name, color'),
-    supabase.from('spaces').select('*').order('created_at', { ascending: true }),
-    supabase.from('settlement_periods').select('*').order('settled_at', { ascending: false }),
-    supabase.from('expenses').select('*').order('expense_date', { ascending: false }),
-    supabase.from('shopping_items').select('*').order('created_at', { ascending: true }),
-    supabase.from('frequent_products').select('*').order('title', { ascending: true }),
-    supabase.from('tasks_and_bills').select('*').order('due_date', { ascending: true }),
-    supabase.from('memos_and_upgrades').select('*').order('created_at', { ascending: false })
-  ]);
-
-  if (spacesRes.error) throw spacesRes.error;
-
-  (usersRes.data || []).forEach(u => {
-    if (u.role && u.color) state.userColors[u.role] = u.color;
-  });
-
-  state.spaces = spacesRes.data || [];
-  state.periods = periodsRes.data || [];
-  state.expenses = expensesRes.data || [];
-  state.shoppingItems = shopRes.data || [];
-  state.frequentProducts = freqRes.data || [];
-  state.tasksAndBills = tasksRes.data || [];
-  state.memosAndUpgrades = memosRes.data || [];
-
-  if (!state.activeSpaceId || !state.spaces.some(s => s.id === state.activeSpaceId)) {
-    const home = getHomeSpace();
-    if (home) state.activeSpaceId = home.id;
-  }
+  await loadTables(Object.keys(TABLE_LOADERS));
 }
 
 /**
@@ -193,8 +214,8 @@ export function subscribeRealtime(onChangeCallback) {
 
   const channel = supabase.channel('household-sync');
   tables.forEach(table => {
-    channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
-      onChangeCallback();
+    channel.on('postgres_changes', { event: '*', schema: 'public', table }, payload => {
+      onChangeCallback(payload?.table || table);
     });
   });
   channel.subscribe();
@@ -204,7 +225,6 @@ export const pendingShopLocks = new Set();
 export const pendingColorLocks = new Set();
 export const pendingTaskLocks = new Set();
 export const pendingDeleteLocks = new Set();
-
 
 const pendingTaskTimers = new Map();
 
@@ -307,7 +327,7 @@ export async function toggleAllShoppingItemsOptimistic(targetChecked, renderCall
 }
 
 /**
- * סימון משימה כבוצעה (או קידום תאריך למשימה חוזרת) עם עדכון מסך מיידי (Optimistic UI).
+ * סימון משימה או חשבון כבוצעו (או קידום תאריך לפריט חוזר) עם עדכון מסך מיידי (Optimistic UI).
  */
 export async function toggleTaskOptimistic(id, renderCallback, onInfo, onError) {
   const task = state.tasksAndBills.find(x => String(x.id) === String(id));
@@ -345,7 +365,6 @@ export async function toggleTaskOptimistic(id, renderCallback, onInfo, onError) 
   } else if (task.item_type === 'bill' && onInfo) {
     onInfo('החשבון סומן כשולם');
   }
-
 
   try {
     const { data, error } = await supabase
