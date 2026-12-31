@@ -720,7 +720,6 @@
   color: #7A4B00;
 }
 
-
 /* שורת חיפוש ופילטרים בטאב כספים */
 .money-filter-card {
   padding: 12px 14px;
@@ -1053,3 +1052,426 @@
   border-color: #2E7D6B;
   color: #fff;
 }
+
+/* נעילת גלילה מלאה לרקע כשמודל פתוח (תמיכה מלאה ב-iOS Safari) */
+html.modal-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body.modal-open {
+  position: fixed;
+  inset-inline: 0;
+  width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* מאפשר גלילה חלקה בתוך המודל עצמו בלבד בלי לגלוש לרקע */
+#modal {
+  overscroll-behavior: contain;
+}
+
+#modal .modal-card,
+#modal .modal-body {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* גרף טבעת חודשי וגרף מגמה 6 חודשים בסקירה */
+.chart-head-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chart-mode-switch {
+  display: inline-flex;
+  background: var(--bg-linen);
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.chart-mode-btn {
+  border: 0;
+  background: transparent;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.chart-mode-btn.on {
+  background: var(--bg-paper);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(35, 31, 32, 0.08);
+}
+
+.donut-layout {
+  display: grid;
+  grid-template-columns: minmax(190px, 230px) 1fr;
+  gap: 20px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.donut-stage {
+  position: relative;
+  width: 200px;
+  height: 200px;
+  margin: 0 auto;
+}
+
+.donut-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.donut-slice {
+  cursor: pointer;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  transform-origin: 100px 100px;
+}
+
+.donut-slice.is-dim {
+  opacity: 0.35;
+}
+
+.donut-slice.is-hi {
+  transform: scale(1.03);
+}
+
+.donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+  padding: 0 28px;
+}
+
+.donut-center strong {
+  font-size: 17px;
+  line-height: 1.15;
+}
+
+.donut-center span {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.donut-legend-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.donut-clear-filter {
+  border: 0;
+  background: transparent;
+  color: var(--theme-main);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.donut-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.donut-legend-item.is-selected {
+  background: var(--theme-soft);
+  border-color: var(--theme-main);
+}
+
+.donut-legend-item:hover,
+.donut-legend-item.is-hi {
+  background: var(--bg-linen);
+  border-color: var(--line);
+}
+
+.donut-legend-item.is-dim {
+  opacity: 0.52;
+}
+
+.donut-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 7px 8px;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.donut-detail-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-inline-end: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-paper);
+  color: var(--theme-main);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.donut-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.donut-cat-name {
+  flex: 1;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.donut-cat-vals {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.donut-cat-vals small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+/* גרף מגמה 6 חודשים */
+.trend-wrap {
+  margin-top: 12px;
+}
+
+.trend-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.trend-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.trend-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.trend-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 32px;
+  border: 1px solid var(--line);
+  background: var(--bg-linen);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.trend-chip.on {
+  background: var(--theme-main);
+  border-color: var(--theme-main);
+  color: #fff;
+}
+
+.trend-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.trend-delta {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.trend-delta.up {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.trend-delta.down {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.trend-delta.even {
+  background: var(--bg-linen);
+  color: var(--muted);
+}
+
+.trend-bars-stage {
+  position: relative;
+  padding-top: 12px;
+}
+
+.trend-avg-line {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1.5px dashed rgba(35, 31, 32, 0.35);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.trend-avg-line span {
+  position: absolute;
+  right: 0;
+  top: -18px;
+  font-size: 10.5px;
+  color: var(--muted);
+  background: var(--bg-paper);
+  padding: 0 4px;
+}
+
+.trend-bars-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  align-items: end;
+  height: 150px;
+}
+
+.trend-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  touch-action: manipulation;
+}
+
+.trend-bar-track {
+  width: 100%;
+  max-width: 44px;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  background: var(--bg-linen);
+  border-radius: 8px 8px 4px 4px;
+  overflow: hidden;
+}
+
+.trend-bar-fill {
+  width: 100%;
+  background: var(--theme-main);
+  opacity: 0.72;
+  border-radius: 6px 6px 0 0;
+  transition: height 0.2s ease, opacity 0.15s ease;
+}
+
+.trend-col.is-selected .trend-bar-fill,
+.trend-col.is-hovered .trend-bar-fill {
+  opacity: 1;
+}
+
+.trend-month-lbl {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.trend-col.is-selected .trend-month-lbl {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.trend-readout {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .cat-card-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .chart-head-controls {
+    justify-content: space-between;
+  }
+  .donut-layout {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 14px;
+  }
+  .donut-legend {
+    width: 100%;
+  }
+}
+```[cite: 4]
+
+### מה שודרג בדרך הזו
+* **סינכרון דו-כיווני:** בחירה של קטגוריה בטבעת (לחיצה על פלח או על שורת המקרא) או בצ'יפים של 6 חודשים מעדכנת את אותו `selectedCategoryFilter` בשני הכיוונים, והכפתור `↗` במקרא פותח את מודל הפירוט של אותה קטגוריה.
+* **מובייל מסודר:** שורת הצ'יפים ב-6 חודשים נגללת אופקית (`flex-wrap: nowrap`) בלי שורות שבורות, והכותרת מתיישרת בעמודה נקייה במסכים קטנים.

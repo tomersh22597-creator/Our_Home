@@ -76,18 +76,53 @@ function isTextInputEl(el) {
   return false;
 }
 
+let lockedScrollY = 0;
+
+function lockBodyScroll() {
+  if (document.body.classList.contains('modal-open')) return;
+  lockedScrollY = window.scrollY || window.pageYOffset || 0;
+  document.documentElement.classList.add('modal-open');
+  document.body.classList.add('modal-open');
+  document.body.style.top = `-${lockedScrollY}px`;
+}
+
+function unlockBodyScroll() {
+  if (!document.body.classList.contains('modal-open')) return;
+  document.documentElement.classList.remove('modal-open');
+  document.body.classList.remove('modal-open');
+  document.body.style.top = '';
+  window.scrollTo(0, lockedScrollY);
+}
+
+let backdropBound = false;
+
+function ensureBackdropClose() {
+  const el = modalEl();
+  if (!el || backdropBound) return;
+  backdropBound = true;
+  el.addEventListener('click', e => {
+    if (e.target === el) closeModal();
+  });
+}
+
+
 export function openModal(title, html) {
   titleEl().textContent = title;
   bodyEl().innerHTML = html;
   modalEl().hidden = false;
+  ensureBackdropClose();
+  lockBodyScroll();
 }
+
 
 export function closeModal() {
   if (isTextInputEl(document.activeElement)) document.activeElement.blur();
   modalEl().onpointerdown = null;
   modalEl().hidden = true;
   bodyEl().innerHTML = '';
+  unlockBodyScroll();
 }
+
 
 export function showToast(msg, isWarn = false) {
   const el = document.getElementById('toast');
