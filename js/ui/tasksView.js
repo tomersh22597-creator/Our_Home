@@ -51,12 +51,15 @@ export function renderTasks() {
     const metaParts = [];
     if (t.due_date) metaParts.push(formatShortDate(t.due_date));
     if (t.recurrence && t.recurrence !== 'none') metaParts.push(REC_LABELS[t.recurrence]);
+    const pendingBadge = t._pendingSync
+      ? ' <span class="tag soon">⏳ ממתין לסנכרון</span>'
+      : '';
 
     return `
-      <div class="list-row assigned-row assigned-${esc(t.assigned_to)} ${t.is_done ? 'done-item' : ''}">
+      <div class="list-row assigned-row assigned-${esc(t.assigned_to)} ${t.is_done ? 'done-item' : ''}${t._pendingSync ? ' is-pending-sync' : ''}">
         <button type="button" class="check-circle" data-action="toggle-task" data-id="${t.id}" aria-pressed="${t.is_done}" aria-label="סימון משימה"></button>
         <div class="row-main">
-          <strong>${esc(t.title)}</strong>
+          <strong>${esc(t.title)}${pendingBadge}</strong>
           ${metaParts.length || isOverdue ? `
             <small>
               ${isOverdue ? '<span class="tag warn" style="margin-inline-end:4px">באיחור</span>' : ''}
@@ -113,12 +116,15 @@ export function renderTasks() {
                   const metaParts = [];
                   if (b.due_date) metaParts.push(`יעד: ${formatShortDate(b.due_date)}`);
                   if (REC_LABELS[b.recurrence]) metaParts.push(REC_LABELS[b.recurrence]);
+                  const pendingBadge = b._pendingSync
+                    ? ' <span class="tag soon">⏳ ממתין לסנכרון</span>'
+                    : '';
 
                   return `
-                    <div class="list-row assigned-row assigned-${esc(b.assigned_to)}">
+                    <div class="list-row assigned-row assigned-${esc(b.assigned_to)}${b._pendingSync ? ' is-pending-sync' : ''}">
                       <button type="button" class="check-circle" data-action="toggle-task" data-id="${b.id}" aria-pressed="false" title="סמן כשולם (בלי לרשום הוצאה)" aria-label="סימון חשבון כשולם"></button>
                       <div class="row-main">
-                        <strong>${esc(b.title)}</strong>
+                        <strong>${esc(b.title)}${pendingBadge}</strong>
                         <small>${esc(metaParts.join(' · '))}</small>
                       </div>
                       <div class="row-end">

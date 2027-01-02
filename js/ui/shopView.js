@@ -40,12 +40,15 @@ function detectDepartmentFromTitle(text) {
 
 function renderShopRow(item, showDepartment = false) {
   const deptIcon = DEPARTMENT_ICONS[item.department] || '📌';
+  const pendingBadge = item._pendingSync
+    ? ' <span class="tag soon">⏳ ממתין לסנכרון</span>'
+    : '';
   return `
-    <div class="list-row shop-item-row ${item.is_checked ? 'is-checked' : ''}" data-action="toggle-shop" data-id="${item.id}">
+    <div class="list-row shop-item-row ${item.is_checked ? 'is-checked' : ''}${item._pendingSync ? ' is-pending-sync' : ''}" data-action="toggle-shop" data-id="${item.id}">
       <div class="shop-item-main">
         <input type="checkbox" ${item.is_checked ? 'checked' : ''} tabindex="-1">
         <div class="row-main">
-          <strong>${esc(item.title)} ${item.qty && item.qty !== '1' ? `(${esc(item.qty)})` : ''}</strong>
+          <strong>${esc(item.title)} ${item.qty && item.qty !== '1' ? `(${esc(item.qty)})` : ''}${pendingBadge}</strong>
           <small>${showDepartment ? `${deptIcon} ${esc(item.department || 'אחר')} · ` : ''}נוסף ע״י ${personName(item.added_by)}</small>
         </div>
       </div>
@@ -53,6 +56,7 @@ function renderShopRow(item, showDepartment = false) {
     </div>
   `;
 }
+
 
 export function renderShop() {
   const items = state.shoppingItems || [];

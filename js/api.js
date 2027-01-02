@@ -1,7 +1,8 @@
 import { supabase } from './supabaseClient.js';
 import { state, getHomeSpace } from './state.js';
 import { addDays, addMonths, todayISO, formatShortDate } from './utils.js';
-import { isOnline, enqueueShopToggle, enqueuePendingExpense, saveSnapshot } from './offline.js';
+import { isOnline, enqueuePendingShopItem, enqueueShopToggle, enqueuePendingExpense, enqueueTaskUpdate, saveSnapshot } from './offline.js';
+
 
 const SPLASH_CACHE_KEY = 'our_home_splash_cache_v1';
 
@@ -210,14 +211,19 @@ export async function updateSpaceCategories(spaceId, categories) {
   if (space) space.categories = categories;
 }
 
-export async function addShoppingItem(title, department) {
+export async function addShoppingItem(title, department, isChecked = false) {
+  if (!isOnline()) {
+    return enqueuePendingShopItem(title, department);
+  }
   const { error } = await supabase.from('shopping_items').insert({
     title,
     department,
+    is_checked: isChecked,
     added_by: state.user.role
   });
   if (error) throw error;
 }
+
 
 export async function toggleShoppingItem(id, isChecked) {
   const { data, error } = await supabase
@@ -242,12 +248,22 @@ export async function addFrequentProduct(title, department) {
 }
 
 export async function saveTaskOrBill(payload, id = null) {
+  if (id && !isOnline()) {
+    const item = state.tasksAndBills.find(x => String(x.id) === String(id));
+    if (item) {
+      Object.assign(item, payload, { _pendingSync: true });
+    }
+    enqueueTaskUpdate(id, payload);
+    saveSnapshot();
+    return;
+  }
   const q = id
     ? supabase.from('tasks_and_bills').update(payload).eq('id', id)
     : supabase.from('tasks_and_bills').insert(payload);
   const { error } = await q;
   if (error) throw error;
 }
+
 
 export async function createMemoOrUpgrade(payload) {
   const { error } = await supabase.from('memos_and_upgrades').insert(payload);
@@ -344,7 +360,7 @@ export async function toggleShoppingItemOptimistic(id, renderCallback, onError) 
   const nextChecked = !item.is_checked;
   item.is_checked = nextChecked;
   pendingShopLocks.add(String(id));
-
+  if (!isOnline()) item._pendingSync = true;
   if (renderCallback) renderCallback();
 
   try {
@@ -402,9 +418,9 @@ export async function toggleAllShoppingItemsOptimistic(targetChecked, renderCall
 }
 
 /**
- * סימון משימה או חשבון כבוצעו (או קידום תאריך לפריט חוזר) עם עדכון מסך מיידי (Optimistic UI).
+ * סימון משימה או חשבון כבוצעו (או קידום תאריך לפריט חוזר) עם עדכון מסך מיידי (Optimistic UI) ואפשרות ביטול.
  */
-export async function toggleTaskOptimistic(id, renderCallback, onInfo, onError) {
+export async function toggleTaskOptimistic(id, renderCallback, onInfo, onError, onUndoToast = null) {
   const task = state.tasksAndBills.find(x => String(x.id) === String(id));
   if (!task) return;
 
@@ -432,16 +448,62 @@ export async function toggleTaskOptimistic(id, renderCallback, onInfo, onError) 
   const key = String(id);
   clearTimeout(pendingTaskTimers.get(key));
   pendingTaskLocks.add(key);
+  if (!isOnline()) task._pendingSync = true;
 
   if (renderCallback) renderCallback();
-  if (isRecurring && onInfo) {
+
+  if (isRecurring) {
     const label = task.item_type === 'bill' ? 'החשבון קודם' : 'המשימה החוזרת קודמה';
-    onInfo(`${label} ל-${formatShortDate(update.due_date)}`);
+    const msg = `${label} ל-${formatShortDate(update.due_date)}`;
+
+    if (onUndoToast) {
+      onUndoToast(msg, async () => {
+        const revertUpdate = { due_date: prevDueDate, is_done: prevDone };
+        task.due_date = prevDueDate;
+        task.is_done = prevDone;
+        clearTimeout(pendingTaskTimers.get(key));
+        pendingTaskLocks.add(key);
+        if (!isOnline()) task._pendingSync = true;
+        if (renderCallback) renderCallback();
+
+        try {
+          if (!isOnline()) {
+            enqueueTaskUpdate(id, revertUpdate);
+            saveSnapshot();
+          } else {
+            const { error } = await supabase
+              .from('tasks_and_bills')
+              .update(revertUpdate)
+              .eq('id', id);
+            if (error) throw error;
+          }
+          if (onInfo) onInfo('הקידום בוטל והתאריך שוחזר');
+        } catch (err) {
+          console.error('Failed to undo recurring task:', err);
+          task.due_date = update.due_date;
+          task.is_done = update.is_done;
+          if (renderCallback) renderCallback();
+          if (onError) onError('שגיאה בביטול הקידום — בדקו חיבור לרשת');
+        } finally {
+          pendingTaskTimers.set(key, setTimeout(() => {
+            pendingTaskLocks.delete(key);
+            pendingTaskTimers.delete(key);
+          }, 2500));
+        }
+      }, 5000);
+    } else if (onInfo) {
+      onInfo(msg);
+    }
   } else if (task.item_type === 'bill' && onInfo) {
     onInfo('החשבון סומן כשולם');
   }
 
   try {
+    if (!isOnline()) {
+      enqueueTaskUpdate(id, update);
+      saveSnapshot();
+      return;
+    }
     const { data, error } = await supabase
       .from('tasks_and_bills')
       .update(update)

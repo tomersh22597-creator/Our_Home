@@ -93,15 +93,88 @@ export function getOutboxCount() {
 
 /**
  * שומרים רק את המצב הסופי לכל פריט קניות שסומן באופליין.
+ * אם הפריט עצמו נוסף באופליין (pending_shop_), מעדכנים אותו ישירות בתור ההוספה.
  */
 export function enqueueShopToggle(itemId, isChecked) {
   const key = String(itemId);
-  const queue = readOutbox().filter(op => !(op.type === 'toggle_shop' && String(op.itemId) === key));
-  queue.push({
+  const queue = readOutbox();
+
+  if (key.startsWith('pending_shop_')) {
+    const pendingOp = queue.find(op => op.type === 'add_shop_item' && String(op.id) === key);
+    if (pendingOp) {
+      pendingOp.isChecked = isChecked;
+      writeOutbox(queue);
+      saveSnapshot();
+      renderOfflineBanner();
+    }
+    return;
+  }
+
+  const nextQueue = queue.filter(op => !(op.type === 'toggle_shop' && String(op.itemId) === key));
+  nextQueue.push({
     id: `shop_${key}_${Date.now()}`,
     type: 'toggle_shop',
     itemId,
     isChecked,
+    createdAt: Date.now()
+  });
+  writeOutbox(nextQueue);
+  renderOfflineBanner();
+}
+
+/**
+ * הוספת מוצר חדש לרשימת הקניות באופליין + הכנסתו המיידית ל-state.
+ */
+export function enqueuePendingShopItem(title, department) {
+  const tempId = `pending_shop_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const optimisticItem = {
+    id: tempId,
+    title,
+    department,
+    added_by: state.user?.role || 'tomer',
+    is_checked: false,
+    created_at: new Date().toISOString(),
+    _pendingSync: true
+  };
+  state.shoppingItems.push(optimisticItem);
+
+  const queue = readOutbox();
+  queue.push({
+    id: tempId,
+    type: 'add_shop_item',
+    title,
+    department,
+    isChecked: false,
+    createdAt: Date.now()
+  });
+  writeOutbox(queue);
+  saveSnapshot();
+  renderOfflineBanner();
+  return optimisticItem;
+}
+
+/**
+ * הסרת מוצר קניות שממתין לסנכרון מתור האופליין.
+ */
+export function removePendingShopItem(tempId) {
+  const key = String(tempId);
+  const queue = readOutbox().filter(op => !(op.type === 'add_shop_item' && String(op.id) === key));
+  writeOutbox(queue);
+  saveSnapshot();
+  renderOfflineBanner();
+}
+
+/**
+ * שמירת סימון/קידום משימה או חשבון בתור האופליין (שומר רק את המצב האחרון לכל משימה).
+ */
+export function enqueueTaskUpdate(taskId, update) {
+  const key = String(taskId);
+  const queue = readOutbox().filter(op => !(op.type === 'task_update' && String(op.taskId) === key));
+  queue.push({
+    id: `task_${key}_${Date.now()}`,
+    type: 'task_update',
+    taskId,
+    update,
     createdAt: Date.now()
   });
   writeOutbox(queue);
@@ -153,10 +226,17 @@ export async function flushOutbox(handlers) {
       if (op.type === 'toggle_shop') {
         await handlers.toggleShoppingItem(op.itemId, op.isChecked);
         syncedCount += 1;
+      } else if (op.type === 'add_shop_item') {
+        await handlers.addShoppingItem(op.title, op.department, Boolean(op.isChecked));
+        syncedCount += 1;
+      } else if (op.type === 'task_update') {
+        await handlers.saveTaskOrBill(op.update, op.taskId);
+        syncedCount += 1;
       } else if (op.type === 'add_expense') {
         await handlers.saveExpense(op.payload, null);
         syncedCount += 1;
       }
+
     } catch (err) {
       console.warn('Outbox item retry later:', op.id, err);
       remaining.push(op);
@@ -188,7 +268,7 @@ export function renderOfflineBanner() {
   if (!online && pending > 0) {
     el.textContent = `📡 אין קליטה · ${pending} פעולות נשמרו ויסונכרנו כשתחזור הרשת`;
   } else if (!online) {
-    el.textContent = '📡 אין קליטה · מציג נתונים שמורים (קניות והוצאות חדשות יישמרו לתור)';
+    el.textContent = '📡 אין קליטה · מציג נתונים שמורים (קניות, משימות והוצאות חדשות יישמרו לתור)';
   } else {
     el.textContent = `⏳ מסנכרן ${pending} פעולות שנשמרו באופליין...`;
   }

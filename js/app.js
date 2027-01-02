@@ -1,16 +1,7 @@
 import { isConfigured, supabase, signInWithGoogle, signOut, verifyHouseholdUser } from './supabaseClient.js';
 import { state, getActiveSpace, getHomeSpace, applyUserColors } from './state.js';
 import { esc, calcNetTomer, todayISO, buildReminders, exportSpaceExpensesCSV, compressImageFile } from './utils.js';
-import {
-  isOnline,
-  registerServiceWorker,
-  loadSnapshot,
-  saveSnapshot,
-  clearSnapshot,
-  flushOutbox,
-  removePendingExpense,
-  renderOfflineBanner
-} from './offline.js';
+import { isOnline,registerServiceWorker, loadSnapshot, saveSnapshot, clearSnapshot, flushOutbox, removePendingExpense, removePendingShopItem, renderOfflineBanner } from './offline.js';
 import * as api from './api.js';
 import * as modal from './ui/modal.js';
 import { renderOverview } from './ui/overviewView.js';
@@ -49,6 +40,13 @@ let ptrInitialized = false;
 
 const mainTrack = () => document.querySelector('.wrap.main-content');
 const notifyError = msg => modal.showToast(msg, true);
+const getOutboxHandlers = () => ({
+  toggleShoppingItem: api.toggleShoppingItem,
+  addShoppingItem: api.addShoppingItem,
+  saveTaskOrBill: api.saveTaskOrBill,
+  saveExpense: api.saveExpense
+});
+
 
 /**
  * מרנדר רק את התצוגות שתלויות בטבלאות שהשתנו, תוך שמירת מיקום הגלילה.
@@ -225,13 +223,22 @@ function undoPendingDelete() {
  * הסרה אופטימית מיידית מהמסך + Toast עם כפתור "ביטול ↩️" ל-4.5 שניות לפני מחיקה ב-Supabase.
  */
 async function scheduleDeleteWithUndo(table, id) {
-  if (table === 'expenses' && String(id).startsWith('pending_exp_')) {
+    if (table === 'expenses' && String(id).startsWith('pending_exp_')) {
     state.expenses = state.expenses.filter(x => String(x.id) !== String(id));
     removePendingExpense(id);
     renderAppPreserveScroll();
     modal.showToast('ההוצאה הוסרה מתור הסנכרון');
     return;
   }
+
+  if (table === 'shopping_items' && String(id).startsWith('pending_shop_')) {
+    state.shoppingItems = state.shoppingItems.filter(x => String(x.id) !== String(id));
+    removePendingShopItem(id);
+    renderAppPreserveScroll();
+    modal.showToast('המוצר הוסר מתור הסנכרון');
+    return;
+  }
+
 
   if (pendingDelete) {
     commitPendingDelete();
@@ -451,10 +458,7 @@ async function manualRefresh(fromPull = false) {
   }
 
   try {
-    const synced = await flushOutbox({
-      toggleShoppingItem: api.toggleShoppingItem,
-      saveExpense: api.saveExpense
-    });
+    const synced = await flushOutbox(getOutboxHandlers());
     await Promise.all([
       api.loadAllData(),
       api.refreshAvatarUrls()
@@ -716,7 +720,7 @@ async function handleAction(action, id, dataset, btn) {
       const prod = state.frequentProducts.find(p => String(p.id) === String(id));
       if (!prod) return;
       await api.addShoppingItem(prod.title, prod.department);
-      await api.loadAllData();
+      if (isOnline()) await api.loadAllData();
       modal.showToast(`${prod.title} נוסף לרשימה`);
       return renderApp();
     }
@@ -730,7 +734,7 @@ async function handleAction(action, id, dataset, btn) {
       const item = state.tasksAndBills.find(i => String(i.id) === String(id));
       if (item) {
         modal.openTaskBillModal(item.item_type, item, async () => {
-          await api.loadAllData();
+          if (isOnline()) await api.loadAllData();
           renderApp();
         });
       }
@@ -740,7 +744,7 @@ async function handleAction(action, id, dataset, btn) {
       state.taskFilter = id;
       return renderApp();
     case 'toggle-task':
-      return api.toggleTaskOptimistic(id, renderTasksPreserveScroll, modal.showToast, notifyError);
+      return api.toggleTaskOptimistic(id, renderTasksPreserveScroll, modal.showToast, notifyError, modal.showUndoToast);
     case 'pay-bill': {
       const bill = state.tasksAndBills.find(b => String(b.id) === String(id));
       if (!bill) return;
@@ -887,10 +891,7 @@ async function bootstrap() {
   state.user = householdUser;
   if (isOnline()) {
     statusEl.textContent = 'טוען את הבית...';
-    const synced = await flushOutbox({
-      toggleShoppingItem: api.toggleShoppingItem,
-      saveExpense: api.saveExpense
-    });
+    const synced = await flushOutbox(getOutboxHandlers());
     await Promise.all([
       api.loadAllData(),
       api.refreshAvatarUrls()
@@ -944,10 +945,7 @@ window.addEventListener('online', async () => {
   renderOfflineBanner();
   if (!state.user) return;
   try {
-    const synced = await flushOutbox({
-      toggleShoppingItem: api.toggleShoppingItem,
-      saveExpense: api.saveExpense
-    });
+    const synced = await flushOutbox(getOutboxHandlers());
     await api.loadAllData();
     saveSnapshot();
     renderAppPreserveScroll();
@@ -968,7 +966,7 @@ document.addEventListener('submit', async e => {
   try {
     await api.addShoppingItem(title, fd.get('department'));
     e.target.reset();
-    await api.loadAllData();
+    if (isOnline()) await api.loadAllData();
     renderApp();
   } catch (err) {
     console.error('Add shopping item failed:', err);
