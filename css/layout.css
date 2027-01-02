@@ -11,6 +11,19 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  inset-inline: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--theme-main);
+  z-index: 40;
+  pointer-events: none;
+  transition: background-color 0.25s ease;
+}
+
+
 #app-shell:not([hidden]) {
   display: block;
   min-height: 100dvh;
@@ -25,7 +38,7 @@ h1, h2, h3, h4, p { margin: 0; }
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 24px 16px;
+  padding: calc(env(safe-area-inset-top, 0px) + 24px) 16px 24px;
   background: radial-gradient(circle at top, #FFFDF9 0%, var(--bg-linen) 100%);
 }
 .auth-card {
@@ -131,7 +144,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .top-header {
   background: var(--theme-main);
   color: #FAF7F2;
-  padding: 20px 0 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 0 0;
   transition: background-color 0.25s ease;
 }
 .header-top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
