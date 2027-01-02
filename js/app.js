@@ -1,7 +1,7 @@
 import { isConfigured, supabase, signInWithGoogle, signOut, verifyHouseholdUser } from './supabaseClient.js';
 import { state, getActiveSpace, getHomeSpace, applyUserColors } from './state.js';
 import { esc, calcNetTomer, todayISO, buildReminders, exportSpaceExpensesCSV, compressImageFile } from './utils.js';
-import { isOnline,registerServiceWorker, loadSnapshot, saveSnapshot, clearSnapshot, flushOutbox, removePendingExpense, removePendingShopItem, renderOfflineBanner } from './offline.js';
+import { isOnline, registerServiceWorker, loadSnapshot, saveSnapshot, clearSnapshot, flushOutbox, removePendingExpense, removePendingShopItem, renderOfflineBanner } from './offline.js';
 import * as api from './api.js';
 import * as modal from './ui/modal.js';
 import { renderOverview } from './ui/overviewView.js';
@@ -47,7 +47,6 @@ const getOutboxHandlers = () => ({
   saveExpense: api.saveExpense
 });
 
-
 /**
  * מרנדר רק את התצוגות שתלויות בטבלאות שהשתנו, תוך שמירת מיקום הגלילה.
  */
@@ -89,6 +88,15 @@ function renderForTables(tables) {
   if (views.has('surprises')) renderSurprises();
   if (updateBell) syncBellCount();
   window.scrollTo(0, y);
+}
+
+/**
+ * טוען רק את הטבלאות שהשתנו (כשיש קליטה), שומר צילום מצב מקומי ומרנדר רק את התצוגות הרלוונטיות.
+ */
+async function syncTables(tables) {
+  if (isOnline()) await api.loadTables(tables);
+  saveSnapshot();
+  renderForTables(tables);
 }
 
 /**
@@ -223,7 +231,7 @@ function undoPendingDelete() {
  * הסרה אופטימית מיידית מהמסך + Toast עם כפתור "ביטול ↩️" ל-4.5 שניות לפני מחיקה ב-Supabase.
  */
 async function scheduleDeleteWithUndo(table, id) {
-    if (table === 'expenses' && String(id).startsWith('pending_exp_')) {
+  if (table === 'expenses' && String(id).startsWith('pending_exp_')) {
     state.expenses = state.expenses.filter(x => String(x.id) !== String(id));
     removePendingExpense(id);
     renderAppPreserveScroll();
@@ -239,7 +247,6 @@ async function scheduleDeleteWithUndo(table, id) {
     return;
   }
 
-
   if (pendingDelete) {
     commitPendingDelete();
   }
@@ -250,9 +257,9 @@ async function scheduleDeleteWithUndo(table, id) {
 
   if (index === -1) {
     await api.deleteRow(table, id);
-    await api.loadAllData();
+    await syncTables([table]);
     modal.showToast('נמחק');
-    return renderApp();
+    return;
   }
 
   const [item] = list.splice(index, 1);
@@ -579,8 +586,6 @@ function setupPullToRefresh() {
   window.addEventListener('touchcancel', resetPtr, { passive: true });
 }
 
-
-
 /**
  * רינדור מרכזי של הכותרת, המרחבים וכל 6 התצוגות שעל המסילה.
  */
@@ -636,10 +641,7 @@ function checkPendingPopups() {
   });
 
   if (pendingMemo) {
-    modal.openSurprisePopupModal(pendingMemo, async () => {
-      await api.loadAllData();
-      renderApp();
-    });
+    modal.openSurprisePopupModal(pendingMemo, () => syncTables(['memos_and_upgrades']));
   }
 }
 
@@ -684,19 +686,16 @@ async function handleAction(action, id, dataset, btn) {
     case 'set-user-color':
       return api.updateUserColorOptimistic(id, dataset.color, renderApp, notifyError);
     case 'add-expense':
-      return modal.openExpenseModal({}, null, async () => {
-        if (isOnline()) await api.loadAllData();
-        renderApp();
-      });
+      return modal.openExpenseModal({}, null, () => syncTables(['expenses']));
     case 'edit-expense': {
       const exp = state.expenses.find(e => String(e.id) === String(id));
-      if (exp) modal.openExpenseModal({}, exp, async () => { await api.loadAllData(); renderApp(); });
+      if (exp) modal.openExpenseModal({}, exp, () => syncTables(['expenses']));
       return;
     }
     case 'reset-period': {
       const space = getActiveSpace();
       const net = calcNetTomer(state.expenses.filter(e => e.space_id === space.id && !e.period_id));
-      return modal.openResetPeriodModal(space.id, net, async () => { await api.loadAllData(); renderApp(); });
+      return modal.openResetPeriodModal(space.id, net, () => syncTables(['expenses', 'settlement_periods']));
     }
     case 'export-csv': {
       const space = getActiveSpace();
@@ -709,34 +708,27 @@ async function handleAction(action, id, dataset, btn) {
       return api.toggleAllShoppingItemsOptimistic(dataset.target === '1', renderShopPreserveScroll, notifyError);
     case 'finish-shop': {
       await api.clearCheckedShoppingItems();
-      await api.loadAllData();
-      renderApp();
-      return modal.openExpenseModal({ title: 'קניות סופר', category: 'סופר' }, null, async () => {
-        if (isOnline()) await api.loadAllData();
-        renderApp();
-      });
+      await syncTables(['shopping_items']);
+      return modal.openExpenseModal({ title: 'קניות סופר', category: 'סופר' }, null, () => syncTables(['expenses']));
     }
     case 'quick-add-prod': {
       const prod = state.frequentProducts.find(p => String(p.id) === String(id));
       if (!prod) return;
       await api.addShoppingItem(prod.title, prod.department);
-      if (isOnline()) await api.loadAllData();
+      await syncTables(['shopping_items']);
       modal.showToast(`${prod.title} נוסף לרשימה`);
-      return renderApp();
+      return;
     }
     case 'new-frequent-prod':
-      return modal.openNewProductModal(async () => { await api.loadAllData(); renderApp(); });
+      return modal.openNewProductModal(() => syncTables(['frequent_products']));
     case 'add-task':
-      return modal.openTaskBillModal('task', null, async () => { await api.loadAllData(); renderApp(); });
+      return modal.openTaskBillModal('task', null, () => syncTables(['tasks_and_bills']));
     case 'add-bill':
-      return modal.openTaskBillModal('bill', null, async () => { await api.loadAllData(); renderApp(); });
+      return modal.openTaskBillModal('bill', null, () => syncTables(['tasks_and_bills']));
     case 'edit-task-bill': {
       const item = state.tasksAndBills.find(i => String(i.id) === String(id));
       if (item) {
-        modal.openTaskBillModal(item.item_type, item, async () => {
-          if (isOnline()) await api.loadAllData();
-          renderApp();
-        });
+        modal.openTaskBillModal(item.item_type, item, () => syncTables(['tasks_and_bills']));
       }
       return;
     }
@@ -759,22 +751,20 @@ async function handleAction(action, id, dataset, btn) {
         null,
         async () => {
           await api.toggleTaskOptimistic(bill.id, renderTasksPreserveScroll, null, notifyError);
-          if (isOnline()) await api.loadAllData();
-          renderApp();
+          await syncTables(['expenses', 'tasks_and_bills']);
         }
       );
     }
     case 'add-trip':
-      return modal.openTripModal(async () => { await api.loadAllData(); renderApp(); });
+      return modal.openTripModal(() => syncTables(['spaces']));
     case 'toggle-archive-trip': {
       const trip = state.spaces.find(s => String(s.id) === String(id));
       if (!trip) return;
       await api.updateSpace(id, { is_archived: !trip.is_archived });
-      await api.loadAllData();
-      return renderApp();
+      return syncTables(['spaces']);
     }
     case 'new-surprise':
-      return modal.openSurpriseFormModal(async () => { await api.loadAllData(); renderApp(); });
+      return modal.openSurpriseFormModal(() => syncTables(['memos_and_upgrades']));
     case 'delete-row': {
       if (btn && btn.dataset.confirmDelete !== '1') {
         armDeleteBtn(btn);
@@ -966,8 +956,7 @@ document.addEventListener('submit', async e => {
   try {
     await api.addShoppingItem(title, fd.get('department'));
     e.target.reset();
-    if (isOnline()) await api.loadAllData();
-    renderApp();
+    await syncTables(['shopping_items']);
   } catch (err) {
     console.error('Add shopping item failed:', err);
     notifyError('לא הצלחנו להוסיף את המוצר — בדקו חיבור לרשת');
