@@ -1,10 +1,13 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
-body {
+html, body {
   margin: 0;
+  background: var(--theme-main);
+}
+
+body {
   font-family: var(--font-sans);
-  background: var(--bg-linen);
   color: var(--ink);
   font-size: 16px;
   line-height: 1.5;
@@ -23,11 +26,12 @@ body::before {
   transition: background-color 0.25s ease;
 }
 
-
 #app-shell:not([hidden]) {
   display: block;
   min-height: 100dvh;
+  background: var(--bg-linen);
 }
+
 
 h1, h2, h3, h4, p { margin: 0; }
 .editorial-title { font-family: var(--font-serif); font-weight: 800; letter-spacing: -0.01em; }

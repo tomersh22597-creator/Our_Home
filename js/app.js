@@ -596,6 +596,7 @@ function renderApp() {
   const themeColor = getComputedStyle(document.body).getPropertyValue('--theme-main').trim();
 if (themeColor) {
   document.documentElement.style.backgroundColor = themeColor;
+  document.body.style.backgroundColor = themeColor;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
 }
 

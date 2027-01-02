@@ -4,7 +4,7 @@
   "description": "ניהול משותף של הבית, הכספים, הקניות והטיולים של תומר ומיטב",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#F5F1EB",
+  "background_color": "#2E5A44",
   "theme_color": "#2E5A44",
   "dir": "rtl",
   "lang": "he",
