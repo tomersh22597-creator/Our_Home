@@ -902,3 +902,36 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--theme-soft)
   height: auto !important;
   min-height: 100dvh;
 }
+
+/* באנר התראת עדכון/מחיקה בזמן אמת בתוך מודאל עריכה */
+.rt-conflict-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: #FBECCF;
+  border: 1px solid #E5B96B;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.rt-conflict-banner.is-deleted {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+}
+.rt-conflict-banner strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.rt-conflict-banner span {
+  color: #6E4300;
+}
+.rt-conflict-banner.is-deleted span {
+  color: var(--warn);
+}
+.rt-conflict-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

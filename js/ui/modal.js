@@ -105,8 +105,105 @@ function ensureBackdropClose() {
   });
 }
 
+let activeEditTarget = null;
+
+function getEditFingerprint(table, item) {
+  if (!item) return '';
+  if (table === 'expenses') {
+    return JSON.stringify([
+      item.title ?? '',
+      item.category ?? '',
+      item.paid_by ?? '',
+      num(item.amount_original),
+      item.currency ?? 'ILS',
+      item.fx_rate ?? null,
+      num(item.amount_ils),
+      Boolean(item.fx_pending),
+      round2(num(item.split_tomer_pct)),
+      item.expense_date ?? '',
+      item.period_id ?? null
+    ]);
+  }
+  if (table === 'tasks_and_bills') {
+    return JSON.stringify([
+      item.item_type ?? 'task',
+      item.title ?? '',
+      item.assigned_to ?? '',
+      item.due_date ?? null,
+      item.recurrence ?? 'none',
+      item.estimated_amount_ils ?? null,
+      Boolean(item.is_done)
+    ]);
+  }
+  return '';
+}
+
+function renderConflictBanner(mode, latest = null) {
+  if (!activeEditTarget || modalEl().hidden) return;
+  const body = bodyEl();
+  let slot = document.getElementById('rt-conflict-slot');
+  if (!slot) {
+    slot = document.createElement('div');
+    slot.id = 'rt-conflict-slot';
+    body.prepend(slot);
+  }
+
+  const isFem = activeEditTarget.gender === 'f';
+  const label = activeEditTarget.label;
+
+  if (mode === 'deleted') {
+    slot.innerHTML = `
+      <div class="rt-conflict-banner is-deleted" role="alert">
+        <strong>⚠️ ${esc(label)} ${isFem ? 'נמחקה' : 'נמחק'} כרגע ברקע</strong>
+        <span>הפריט כבר לא קיים ברשימה. אפשר לסגור את החלון כדי לא לשמור על רשומה שנמחקה.</span>
+        <div class="rt-conflict-actions">
+          <button type="button" class="sw-unlock-btn" data-action="close">סגירת החלון</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  slot.innerHTML = `
+    <div class="rt-conflict-banner" role="alert">
+      <strong>⚠️ ${esc(label)} ${isFem ? 'עודכנה' : 'עודכן'} כרגע ברקע</strong>
+      <span>השדות שכתבת לא נדרסו. אפשר לטעון את הגרסה העדכנית או להמשיך ולשמור את שלך.</span>
+      <div class="rt-conflict-actions">
+        <button type="button" class="sw-unlock-btn" id="rt-conflict-reload-btn">🔄 טען גרסה עדכנית</button>
+      </div>
+    </div>
+  `;
+
+  const reloadBtn = document.getElementById('rt-conflict-reload-btn');
+  if (reloadBtn && latest) {
+    reloadBtn.onclick = () => {
+      activeEditTarget.reload(latest);
+      showToast('הגרסה העדכנית נטענה');
+    };
+  }
+}
+
+export function checkActiveEditConflict(syncedTables = []) {
+  if (!activeEditTarget || modalEl().hidden) return;
+  if (!syncedTables.includes('__all__') && !syncedTables.includes(activeEditTarget.table)) return;
+
+  const list = activeEditTarget.table === 'expenses' ? state.expenses : state.tasksAndBills;
+  const latest = list.find(x => String(x.id) === String(activeEditTarget.id));
+
+  if (!latest) {
+    renderConflictBanner('deleted');
+    return;
+  }
+
+  if (getEditFingerprint(activeEditTarget.table, latest) !== activeEditTarget.fingerprint) {
+    renderConflictBanner('updated', latest);
+  }
+}
+
+
 
 export function openModal(title, html) {
+  activeEditTarget = null;
   titleEl().textContent = title;
   bodyEl().innerHTML = html;
   modalEl().hidden = false;
@@ -123,6 +220,7 @@ export function openModal(title, html) {
 
 
 export function closeModal() {
+  activeEditTarget = null;
   if (isTextInputEl(document.activeElement)) document.activeElement.blur();
   modalEl().onpointerdown = null;
   modalEl().hidden = true;
@@ -533,6 +631,18 @@ export function openExpenseModal(preset = {}, editExpense = null, onSaved = null
       </div>
     </form>
   `);
+
+    if (editExpense) {
+    activeEditTarget = {
+      table: 'expenses',
+      id: editExpense.id,
+      label: 'ההוצאה',
+      gender: 'f',
+      fingerprint: getEditFingerprint('expenses', editExpense),
+      reload: latest => openExpenseModal({}, latest, onSaved)
+    };
+  }
+
 
   const form = document.getElementById('expense-form');
   const catBtn = document.getElementById('sw-cat-btn');
@@ -1135,6 +1245,16 @@ export function openTaskBillModal(type = 'task', editItem = null, onDone = null)
       </div>
     </form>
   `);
+    if (editItem) {
+    activeEditTarget = {
+      table: 'tasks_and_bills',
+      id: editItem.id,
+      label: isBill ? 'החשבון' : 'המשימה',
+      gender: isBill ? 'm' : 'f',
+      fingerprint: getEditFingerprint('tasks_and_bills', editItem),
+      reload: latest => openTaskBillModal(latest.item_type, latest, onDone)
+    };
+  }
   document.getElementById('tb-form').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);

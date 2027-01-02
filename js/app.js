@@ -124,6 +124,7 @@ function scheduleRealtimeSync(tableName = '__all__') {
         await api.loadTables(tablesToSync);
       }
       renderForTables(tablesToSync);
+      modal.checkActiveEditConflict(tablesToSync);
     } catch (err) {
       console.error('Realtime sync failed:', err);
     } finally {
