@@ -3,12 +3,72 @@ import { state, getHomeSpace } from './state.js';
 import { addDays, addMonths, todayISO, formatShortDate } from './utils.js';
 import { isOnline, enqueueShopToggle, enqueuePendingExpense, saveSnapshot } from './offline.js';
 
+const SPLASH_CACHE_KEY = 'our_home_splash_cache_v1';
+
+export function getSplashCache() {
+  try {
+    const raw = localStorage.getItem(SPLASH_CACHE_KEY);
+    return raw ? JSON.parse(raw) : { avatars: {}, colors: {} };
+  } catch {
+    return { avatars: {}, colors: {} };
+  }
+}
+
+function updateSplashCache(updater) {
+  try {
+    const current = getSplashCache();
+    updater(current);
+    localStorage.setItem(SPLASH_CACHE_KEY, JSON.stringify(current));
+  } catch {
+    // מתעלמים בשקט במקרה של מצב פרטי או חריגת נפח
+  }
+}
+
+async function cacheSplashAvatar(role, signedUrl) {
+  try {
+    const res = await fetch(signedUrl);
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const imgUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = imgUrl;
+      });
+      const size = 144;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const minSide = Math.min(img.width, img.height);
+      const sx = (img.width - minSide) / 2;
+      const sy = (img.height - minSide) / 2;
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+      updateSplashCache(c => {
+        c.avatars = c.avatars || {};
+        c.avatars[role] = dataUrl;
+      });
+    } finally {
+      URL.revokeObjectURL(imgUrl);
+    }
+  } catch {
+    // לא חוסם את טעינת האפליקציה
+  }
+}
+
+
 const TABLE_LOADERS = {
-  async allowed_users() {
+    async allowed_users() {
     const { data, error } = await supabase.from('allowed_users').select('role, display_name, color');
     if (error) throw error;
     (data || []).forEach(u => {
       if (u.role && u.color) state.userColors[u.role] = u.color;
+    });
+    updateSplashCache(c => {
+      c.colors = { ...state.userColors };
     });
   },
   async spaces() {
@@ -79,9 +139,11 @@ export async function refreshAvatarUrls() {
       .createSignedUrl(`${role}.jpg`, 3600);
     if (data?.signedUrl) {
       state.avatars[role] = data.signedUrl;
+      cacheSplashAvatar(role, data.signedUrl);
     }
   }));
 }
+
 
 export async function uploadPolaroidPhoto(role, blob) {
   const { error } = await supabase.storage
@@ -246,6 +308,9 @@ export async function updateUserColorOptimistic(role, colorHex, renderCallback, 
   if (prevColor === colorHex) return;
 
   state.userColors[role] = colorHex;
+    updateSplashCache(c => {
+    c.colors = { ...state.userColors };
+  });
   pendingColorLocks.add(role);
   if (renderCallback) renderCallback();
 

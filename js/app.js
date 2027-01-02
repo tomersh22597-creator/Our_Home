@@ -623,10 +623,40 @@ async function handleAction(action, id, dataset, btn) {
 }
 
 /**
+ * מציג מיד את תמונות הפולארויד והצבעים השמורים במסך הפתיחה עוד לפני תשובת השרת.
+ */
+function hydrateAuthScreen() {
+  const authScreen = document.getElementById('auth-screen');
+  if (!authScreen) return;
+  const cache = api.getSplashCache();
+
+  if (cache.colors?.tomer) authScreen.style.setProperty('--tomer-color', cache.colors.tomer);
+  if (cache.colors?.meitav) authScreen.style.setProperty('--meitav-color', cache.colors.meitav);
+
+  ['tomer', 'meitav'].forEach(role => {
+    const el = document.getElementById(`auth-avatar-${role}`);
+    const dataUrl = cache.avatars?.[role];
+    if (el && dataUrl) {
+      el.style.backgroundImage = `url('${dataUrl}')`;
+      el.textContent = '';
+    }
+  });
+}
+
+function setAuthLoadingUI(isLoading) {
+  const authScreen = document.getElementById('auth-screen');
+  const loaderEl = document.getElementById('auth-loader');
+  if (authScreen) authScreen.classList.toggle('is-loading', isLoading);
+  if (loaderEl) loaderEl.hidden = !isLoading;
+}
+
+/**
  * אתחול ראשוני: אימות מול Google ו-Supabase, עם נפילה לצילום מצב מקומי כשאין קליטה.
  */
 async function bootstrap() {
   registerServiceWorker();
+  hydrateAuthScreen();
+  setAuthLoadingUI(true);
   renderOfflineBanner();
 
   const statusEl = document.getElementById('auth-status');
@@ -634,6 +664,7 @@ async function bootstrap() {
   const errorEl = document.getElementById('auth-error');
 
   if (!isConfigured) {
+    setAuthLoadingUI(false);
     statusEl.hidden = true;
     errorEl.hidden = false;
     errorEl.textContent = 'יש להדביק את מפתח ה-Publishable של Supabase בתוך הקובץ js/config.js.';
@@ -661,6 +692,7 @@ async function bootstrap() {
       renderOfflineBanner();
       return;
     }
+    setAuthLoadingUI(false);
     statusEl.textContent = 'ממתין להתחברות שלך כדי לפתוח את הגיליון:';
     loginBtn.hidden = false;
     return;
@@ -682,6 +714,7 @@ async function bootstrap() {
       renderOfflineBanner();
       return;
     }
+    setAuthLoadingUI(false);
     statusEl.hidden = true;
     loginBtn.hidden = false;
     errorEl.hidden = false;
@@ -691,6 +724,7 @@ async function bootstrap() {
 
   state.user = householdUser;
   if (isOnline()) {
+    statusEl.textContent = 'טוען את הבית...';
     const synced = await flushOutbox({
       toggleShoppingItem: api.toggleShoppingItem,
       saveExpense: api.saveExpense

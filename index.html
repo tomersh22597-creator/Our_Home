@@ -29,17 +29,25 @@
 </head>
 <body>
 
-  <!-- שלב 1: מסך התחברות מאובטח עם Google (מוצג לפני טעינת האפליקציה) -->
-  <section id="auth-screen" class="auth-screen">
+    <!-- שלב 1: מסך פתיחה והתחברות מאובטח עם Google (כרטיס ביקור זוגי) -->
+  <section id="auth-screen" class="auth-screen is-loading">
     <div class="auth-card">
       <div class="auth-badge">הגיליון המשותף · מהדורה פרטית</div>
+
+      <div class="auth-couple-stage" aria-hidden="true">
+        <div id="auth-avatar-tomer" class="auth-avatar role-tomer">ת</div>
+        <div id="auth-avatar-meitav" class="auth-avatar role-meitav">מ</div>
+      </div>
+
       <h1 class="editorial-title">הבית של תומר ומיטב</h1>
-      <p class="auth-desc">
+      <p class="auth-desc" id="auth-desc">
         מרחב משותף לניהול הוצאות הבית והטיולים, רשימת קניות חכמה, משימות ופתקי הפתעה.
-        הגישה מאובטחת ונעולה לחשבונות Google המורשים שלנו בלבד.
       </p>
 
-      <div id="auth-status" class="auth-status">בודק חיבור מאובטח...</div>
+      <div id="auth-status" class="auth-status">פותח את הבית...</div>
+      <div id="auth-loader" class="auth-loader-bar" role="progressbar" aria-label="טוען נתונים">
+        <span></span>
+      </div>
 
       <button id="google-login-btn" class="btn btn-primary btn-login" type="button" hidden>
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
@@ -54,6 +62,7 @@
       <div id="auth-error" class="auth-error" hidden></div>
     </div>
   </section>
+
 
   <!-- שלב 2: מעטפת האפליקציה המלאה (נחשפת רק לאחר אימות תקין) -->
   <div id="app-shell" hidden>
