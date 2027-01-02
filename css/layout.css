@@ -151,6 +151,11 @@ h1, h2, h3, h4, p { margin: 0; }
   padding: calc(env(safe-area-inset-top, 0px) + 16px) 0 0;
   transition: background-color 0.25s ease;
 }
+@media (display-mode: standalone) {
+  .top-header {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 28px);
+  }
+}
 .header-top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .eyebrow { font-size: 13px; color: rgba(250, 247, 242, 0.78); font-weight: 500; margin-bottom: 2px; }
 .header-title { font-size: 32px; line-height: 1.15; color: #FFFDF9; }
