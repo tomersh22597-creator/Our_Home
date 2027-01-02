@@ -44,6 +44,9 @@ let armedDeleteBtn = null;
 let armedDeleteTimer = null;
 let pendingDelete = null;
 
+let isManualRefreshing = false;
+let ptrInitialized = false;
+
 const mainTrack = () => document.querySelector('.wrap.main-content');
 const notifyError = msg => modal.showToast(msg, true);
 
@@ -420,6 +423,161 @@ function setupCarouselSwipe() {
 }
 
 /**
+ * רענון ידני מלא (מכפתור הכותרת או מ-Pull-to-Refresh) עם סנכרון אופליין ושמירת מיקום גלילה.
+ */
+async function manualRefresh(fromPull = false) {
+  if (isManualRefreshing) return;
+
+  const refreshBtn = document.getElementById('refresh-btn');
+  const ptr = document.getElementById('ptr-indicator');
+
+  if (!isOnline()) {
+    if (ptr) {
+      ptr.classList.remove('is-dragging', 'is-ready', 'is-refreshing');
+      ptr.style.transform = '';
+      ptr.style.opacity = '';
+    }
+    modal.showToast('אין קליטה כרגע — מציג נתונים שמורים', true);
+    return;
+  }
+
+  isManualRefreshing = true;
+  if (refreshBtn) refreshBtn.classList.add('is-spinning');
+  if (fromPull && ptr) {
+    ptr.classList.remove('is-dragging', 'is-ready');
+    ptr.classList.add('is-refreshing');
+    ptr.style.transform = '';
+    ptr.style.opacity = '';
+  }
+
+  try {
+    const synced = await flushOutbox({
+      toggleShoppingItem: api.toggleShoppingItem,
+      saveExpense: api.saveExpense
+    });
+    await Promise.all([
+      api.loadAllData(),
+      api.refreshAvatarUrls()
+    ]);
+    saveSnapshot();
+    renderAppPreserveScroll();
+    if (navigator.vibrate) navigator.vibrate(15);
+    modal.showToast(synced > 0 ? `סונכרנו ${synced} פעולות והנתונים עודכנו` : 'הנתונים מעודכנים');
+  } catch (err) {
+    console.error('Manual refresh failed:', err);
+    notifyError('שגיאה ברענון — בדקו חיבור לרשת');
+  } finally {
+    isManualRefreshing = false;
+    if (refreshBtn) refreshBtn.classList.remove('is-spinning');
+    if (ptr) {
+      ptr.classList.remove('is-refreshing', 'is-ready', 'is-dragging');
+      ptr.style.transform = '';
+      ptr.style.opacity = '';
+    }
+  }
+}
+
+/**
+ * Pull-to-Refresh עדין למובייל עם נעילת זווית שלא מפריעה ל-Swipe בין הטאבים.
+ */
+function setupPullToRefresh() {
+  if (ptrInitialized) return;
+  ptrInitialized = true;
+
+  const ptr = document.getElementById('ptr-indicator');
+  const icon = ptr?.querySelector('.ptr-icon');
+  if (!ptr || !icon) return;
+
+  const THRESHOLD = 58;
+  const MAX_PULL = 84;
+
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+  let active = false;
+  let pullDist = 0;
+
+  const resetPtr = () => {
+    tracking = false;
+    active = false;
+    pullDist = 0;
+    ptr.classList.remove('is-dragging', 'is-ready');
+    ptr.style.transform = '';
+    ptr.style.opacity = '';
+    icon.style.transform = '';
+  };
+
+  window.addEventListener('touchstart', e => {
+    if (
+      isManualRefreshing ||
+      e.touches.length !== 1 ||
+      document.getElementById('app-shell')?.hidden ||
+      document.body.classList.contains('modal-open') ||
+      window.scrollY > 2
+    ) {
+      tracking = false;
+      return;
+    }
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    tracking = true;
+    active = false;
+    pullDist = 0;
+  }, { passive: true });
+
+  window.addEventListener('touchmove', e => {
+    if (!tracking || isManualRefreshing) return;
+    if (window.scrollY > 2) {
+      resetPtr();
+      return;
+    }
+
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+
+    if (!active) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      // אם התנועה אופקית או כלפי מעלה — משחררים מיד לטובת גלילה / Swipe בין טאבים
+      if (dy <= 0 || Math.abs(dx) * 1.4 > dy) {
+        tracking = false;
+        return;
+      }
+      active = true;
+      ptr.classList.add('is-dragging');
+    }
+
+    pullDist = Math.min(MAX_PULL, Math.max(0, dy * 0.45));
+    const progress = Math.min(1, pullDist / THRESHOLD);
+
+    ptr.style.opacity = String(Math.min(1, progress * 1.3));
+    ptr.style.transform = `translate(-50%, ${Math.round(pullDist - 48)}px)`;
+    icon.style.transform = `rotate(${Math.round(progress * 270)}deg)`;
+    ptr.classList.toggle('is-ready', pullDist >= THRESHOLD);
+  }, { passive: true });
+
+  window.addEventListener('touchend', () => {
+    if (!active) {
+      tracking = false;
+      return;
+    }
+    const shouldRefresh = pullDist >= THRESHOLD;
+    icon.style.transform = '';
+    if (shouldRefresh) {
+      tracking = false;
+      active = false;
+      pullDist = 0;
+      manualRefresh(true);
+    } else {
+      resetPtr();
+    }
+  }, { passive: true });
+
+  window.addEventListener('touchcancel', resetPtr, { passive: true });
+}
+
+
+
+/**
  * רינדור מרכזי של הכותרת, המרחבים וכל 6 התצוגות שעל המסילה.
  */
 function renderApp() {
@@ -507,6 +665,8 @@ async function handleAction(action, id, dataset, btn) {
       return;
     case 'bell':
       return modal.openRemindersModal();
+    case 'manual-refresh':
+      return manualRefresh(false);
     case 'view-category':
       return modal.openCategoryExpensesModal(id, dataset.month || null);
     case 'open-polaroid':
@@ -688,6 +848,7 @@ async function bootstrap() {
       document.getElementById('app-shell').hidden = false;
       renderApp();
       setupCarouselSwipe();
+      setupPullToRefresh();
       scrollTrackToTab(state.activeTab, false);
       renderOfflineBanner();
       return;
@@ -710,6 +871,7 @@ async function bootstrap() {
       document.getElementById('app-shell').hidden = false;
       renderApp();
       setupCarouselSwipe();
+      setupPullToRefresh();
       scrollTrackToTab(state.activeTab, false);
       renderOfflineBanner();
       return;
@@ -743,6 +905,7 @@ async function bootstrap() {
   document.getElementById('app-shell').hidden = false;
   renderApp();
   setupCarouselSwipe();
+  setupPullToRefresh();
   scrollTrackToTab(state.activeTab, false);
   checkPendingPopups();
 

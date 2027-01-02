@@ -269,3 +269,49 @@ h1, h2, h3, h4, p { margin: 0; }
   .cols-2 { grid-template-columns: 1fr; }
   .header-title { font-size: 26px; }
 }
+
+/* כפתור רענון בכותרת + קפסולת Pull-to-Refresh צפה */
+#refresh-btn.is-spinning svg {
+  animation: spin360 0.75s linear infinite;
+}
+
+.ptr-indicator {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: 50%;
+  width: 42px;
+  height: 42px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--bg-paper);
+  color: var(--theme-main);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 22px rgba(35, 31, 32, 0.18);
+  display: grid;
+  place-items: center;
+  z-index: 55;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -64px);
+  transition: transform 0.22s ease, opacity 0.2s ease, background-color 0.18s ease, color 0.18s ease;
+}
+.ptr-indicator.is-dragging {
+  transition: none;
+}
+.ptr-indicator.is-ready {
+  background: var(--theme-main);
+  color: #FFFDF9;
+  border-color: var(--theme-main);
+}
+.ptr-indicator.is-refreshing {
+  opacity: 1;
+  transform: translate(-50%, 14px);
+}
+.ptr-indicator.is-refreshing .ptr-icon {
+  animation: spin360 0.75s linear infinite;
+}
+
+@keyframes spin360 {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
